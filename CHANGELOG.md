@@ -1,4 +1,9 @@
-﻿# 1.7.1-beta.1
+﻿# 1.7.1-beta.2
+
+- Removed the idle subtitles and their spacing from the quick and deep scan views. The progress message remains visible during scans.
+- Added tests for both headings and switching modes. Scan and deletion rules are unchanged.
+
+# 1.7.1-beta.1
 
 - Quick and deep scans now include one %TEMP% row in the recommended group. Removed the separate scan mode.
 - Ordinary temporary files have no minimum age or required extension. Inspect the row for busy and protected files. The size excludes them.

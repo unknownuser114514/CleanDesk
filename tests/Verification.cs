@@ -34,6 +34,15 @@ class Verification {
    Check(w.FindName("Geek")==null&&w.FindName("Space")==null,"no external shortcuts");
    Check(((RadioButton)w.FindName("Quick")).IsChecked==true,"default quick scan");
    Check(w.FindName("Admin")==null&&w.FindName("TempMode")==null&&w.FindName("Quick")!=null&&w.FindName("Deep")!=null,"only quick and deep modes");
+   var title=(TextBlock)w.FindName("EmptyText");
+   var hint=(TextBlock)w.FindName("EmptyHint");
+   Check(title.Text=="日常清理，保留常用缓存"&&hint.Text==""&&hint.Visibility==Visibility.Collapsed,"quick heading only, no reserved hint space");
+   ((RadioButton)w.FindName("Deep")).IsChecked=true;
+   Check(title.Text=="检查所有固定磁盘"&&hint.Text==""&&hint.Visibility==Visibility.Collapsed,"deep heading only, no reserved hint space");
+   hint.Text="可随时停止，不会改动文件。";
+   Check(hint.Visibility==Visibility.Visible,"scanning message still visible");
+   ((RadioButton)w.FindName("Quick")).IsChecked=true;
+   Check(title.Text=="日常清理，保留常用缓存"&&hint.Visibility==Visibility.Collapsed,"quick heading restored");
    w.Close();
    string parent=Path.Combine(Scan.Local,"Temp");
    string fixtureBase=Path.Combine(parent,"CleanDesk-Tests-"+Guid.NewGuid().ToString("N"));

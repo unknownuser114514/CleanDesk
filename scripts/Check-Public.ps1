@@ -15,7 +15,7 @@ foreach($item in Get-ChildItem -LiteralPath $root -File -Recurse -Force){
 "Checked $seen source files"
 if($IncludePackage){
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $file=Join-Path $root 'dist\CleanDesk-1.7.1-beta.1-win-x64.zip'
+    $file=Join-Path $root 'dist\CleanDesk-1.7.1-beta.2-win-x64.zip'
     if((Get-FileHash -LiteralPath $file).Hash -ne (Get-Content -LiteralPath "$file.sha256").Split(' ')[0]){throw 'ZIP digest mismatch'}
     $z=[IO.Compression.ZipFile]::OpenRead($file)
     try{

@@ -98,7 +98,7 @@ class Desk {
   T("Heading").Text=mode;
   T("Status").Text=IsDeep?"遍历本机固定磁盘，适合查找非标准位置的残留。":"聚焦系统临时目录、软件缓存和已卸载游戏的痕迹。";
   T("EmptyText").Text=IsDeep?"检查所有固定磁盘":"日常清理，保留常用缓存";
-  T("EmptyHint").Text=(IsDeep?"将遍历个人文件夹，并比对下载目录顶层的重复安装包。":"跳过普通下载与影音图库，核对 Steam 和系统存档目录。")+"\n两种模式均检查 %TEMP%。扫描只读，清理由你确认。";
+  T("EmptyHint").Text="";
  }
  void Report(){
   var body=(scan==null||active?"":scan.Report);

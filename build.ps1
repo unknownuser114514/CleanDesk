@@ -38,7 +38,7 @@ try {
     foreach($file in @($app,(Join-Path $stage 'Winapp2.ini'))){
         if(!(Test-Path -LiteralPath $file)){throw 'Runtime file unavailable, stop packaging.'}
     }
-    $zip = Join-Path $out 'CleanDesk-1.7.1-beta.1-win-x64.zip'
+    $zip = Join-Path $out 'CleanDesk-1.7.1-beta.2-win-x64.zip'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip,[IO.Compression.CompressionLevel]::Optimal,$true)
     $line = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($zip)
