@@ -1,6 +1,6 @@
 # CleanDesk 1.7.1 beta 2 · 清屿
 
-Portable Windows 10/11 x64 utility with a Simplified Chinese interface. Requires .NET Framework 4.8 and WPF. This beta is unsigned. Read [SECURITY.md](SECURITY.md) for the unresolved antivirus alert on earlier development builds. Keep protection enabled and stop if a file is blocked.
+Portable Windows 10/11 x64 utility with a Simplified Chinese interface. Requires .NET Framework 4.8 and WPF. This beta is unsigned. Read the [security notes](SECURITY.md) before running it. Keep protection enabled and stop if a file is blocked.
 
 ## Downloads
 

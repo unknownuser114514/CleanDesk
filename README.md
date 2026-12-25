@@ -4,7 +4,7 @@ A portable disk cleanup utility for Windows x64. CleanDesk groups files by appli
 
 [中文说明](README.zh-CN.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-**1.7.1 beta 2 · Prerelease.** An earlier development build triggered an antivirus alert. See the security notes before testing. Keep antivirus protection enabled. The executables are unsigned.
+**1.7.1 beta 2 · Prerelease.** The executable is unsigned. Read the [security notes](SECURITY.md) before testing and keep antivirus protection enabled.
 
 CleanDesk is a personal open-source project targeting Windows 10 and 11 x64. Testing has been limited to the development PC. Other machines and clean Windows installations have not been verified.
 
