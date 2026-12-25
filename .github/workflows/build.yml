@@ -1,0 +1,17 @@
+name: Windows build
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Audit sources and build offline
+        shell: powershell
+        run: |
+          .\scripts\Check-Public.ps1
+          .\build.ps1
+          .\scripts\Check-Public.ps1 -IncludePackage
