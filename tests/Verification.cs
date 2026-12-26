@@ -29,7 +29,17 @@ class Verification {
    var app=new Application();
    var desk=new Desk();
    var w=(Window)typeof(Desk).GetField("w",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(desk);
-   Check(w!=null&&w.Icon!=null&&w.Title.Contains("1.8.2 Beta 1")&&w.Title.Contains("公开版"),"compiled UI and icon");
+   Check(w!=null&&w.Icon!=null&&w.Title.Contains("1.8.3 Beta 1")&&w.Title.Contains("公开版"),"compiled UI and icon");
+   Check(((System.Windows.Media.Imaging.BitmapSource)w.Icon).PixelWidth==256,"icon frame loaded");
+   Check(Scan.BuiltInRules().Length==1829879,"embedded rules verified against original SHA-256");
+   using(var packed=new MemoryStream()){
+    using(var gzip=new System.IO.Compression.GZipStream(packed,System.IO.Compression.CompressionMode.Compress,true)){
+     var bytes=Scan.BuiltInRules();bytes[1]^=1;gzip.Write(bytes,0,bytes.Length);
+    }
+    packed.Position=0;bool refused=false;
+    try{Scan.ReadRuleBytes(packed);}catch(InvalidDataException){refused=true;}
+    Check(refused,"reject altered rule contents of identical length");
+   }
    Check(!((Button)w.FindName("Clean")).IsEnabled&&((Button)w.FindName("Clean")).Content.ToString().Contains("永久删除"),"initial state");
    Check(w.FindName("Geek")==null&&w.FindName("Space")==null,"no external shortcuts");
    Check(((RadioButton)w.FindName("Quick")).IsChecked==true,"default quick scan");
@@ -43,6 +53,19 @@ class Verification {
    Check(hint.Visibility==Visibility.Visible,"scanning message still visible");
    ((RadioButton)w.FindName("Quick")).IsChecked=true;
    Check(title.Text=="日常清理，保留常用缓存"&&hint.Visibility==Visibility.Collapsed,"quick heading restored");
+   var many=Enumerable.Range(0,10000).Select(i=>new Item{Location="核对目录 "+i+@"\file.tmp",Kind="临时文件",Grade=0,Bytes=5}).ToList();
+   many[0].Other="保留的原件";many[0].PackageHash="synthetic";many[9999].Kind="空临时目录";
+   var dialog=ReviewWindow.Create(null,many);
+   var panel=(DockPanel)dialog.Content;
+   panel.Measure(new Size(720,480));panel.Arrange(new Rect(0,0,720,480));panel.UpdateLayout();
+   var box=panel.Children.OfType<ListBox>().Single();
+   var buttons=panel.Children.OfType<StackPanel>().Single().Children.OfType<Button>().ToArray();
+   Check(box.Items.Count==10000&&box.ItemContainerGenerator.ContainerFromIndex(0)!=null&&box.ItemContainerGenerator.ContainerFromIndex(9999)==null,"10k confirmation entries, visible rows rendered only");
+   Check(many[0].ReviewLine.Contains(many[0].Other)&&many[0].ReviewLine.Contains(many[0].Location)&&many.Last().ReviewLine.Contains("仅空目录"),"retained path and empty-folder markers");
+   Check(buttons.Single(b=>b.IsCancel).IsDefault&&!buttons.Last().IsDefault,"cancel remains default");
+   box.ScrollIntoView(many.Last());panel.UpdateLayout();
+   Check(box.ItemContainerGenerator.ContainerFromIndex(9999)!=null&&many.All(x=>!x.Pick),"last review entry reachable without changing selection");
+   dialog.Close();
    w.Close();
    string parent=Path.Combine(Scan.Local,"Temp");
    string fixtureBase=Path.Combine(parent,"CleanDesk-Tests-"+Guid.NewGuid().ToString("N"));
@@ -53,6 +76,23 @@ class Verification {
    Directory.CreateDirectory(root);
    // Only paths created by this test. No parameters or production scan results accepted.
    string good=Fixture("clean.tmp"),held=Fixture("held.tmp"),changed=Fixture("changed.tmp"),replaced=Fixture("replaced.tmp"),save=Fixture("game.sav"),other=Fixture("report.docx");
+   var directoryScan=new Scan();
+   var nativeFiles=new System.Collections.Generic.List<string>();var nativeDirs=new System.Collections.Generic.List<string>();
+   var ordinaryFiles=new System.Collections.Generic.List<string>();var ordinaryDirs=new System.Collections.Generic.List<string>();
+   var unicode=Fixture("空 格.临时");var nestedCase=Path.Combine(root,"图 片.abc");
+   Directory.CreateDirectory(nestedCase);
+   directoryScan.ReadNames(root,nativeFiles,nativeDirs,false);
+   directoryScan.ReadNames(root,ordinaryFiles,ordinaryDirs,true);
+   bool parity=nativeFiles.OrderBy(x=>x).SequenceEqual(ordinaryFiles.OrderBy(x=>x))&&nativeDirs.OrderBy(x=>x).SequenceEqual(ordinaryDirs.OrderBy(x=>x))&&nativeFiles.Contains(unicode)&&nativeDirs.Contains(nestedCase);
+   File.Delete(unicode);Directory.Delete(nestedCase,false);
+   Check(parity&&directoryScan.NativeFolders==1&&directoryScan.ManagedFolders==1,"native and fallback enumerate identical files and directories");
+   directoryScan.ReadNames(root,nativeFiles,nativeDirs,false);
+   Check(!nativeFiles.Contains(unicode)&&nativeDirs.Count==0,"directory buffer reuse releases prior contents");
+   var mergeScan=new Scan();
+   mergeScan.CheckMerge(good);
+   var merged=mergeScan.Rows.Single().Files.Single();
+   Check(merged.Kind=="临时痕迹"&&merged.Origin=="CleanDesk + Winapp2","one result for overlapping rules, built-in rule wins");
+   Check(Scan.BoundaryTest(root),"folder equality, trailing separator and sibling checks");
    var scan=new Scan();
    scan.Add(good,"临时文件","%TEMP%","Synthetic data",0,true);
    Item.Apply(scan);
@@ -152,6 +192,13 @@ class Verification {
  }
 }
 public partial class Scan {
+ internal void CheckMerge(string path){
+  Observe(WinKey,path,"test","test");Observe(WinKey,path,"duplicate","duplicate");
+  Observe("CleanDesk",path,"test","test","临时痕迹");ExternalResults();
+ }
+ internal static bool BoundaryTest(string root){
+  return Under(root,root)&&Under(Path.Combine(root,"test"),root+"\\")&&!Under(root+"-other",root)&&Under(root,Path.GetPathRoot(root))&&!Under(root,"");
+ }
  internal static void TestDownload(string dir,bool on){if(on)extraDownloads.Add(dir);else extraDownloads.Remove(dir);}
  internal void MockRunning(string name){running.Add(Norm(name));}
 }

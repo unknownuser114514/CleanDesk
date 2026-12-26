@@ -146,13 +146,17 @@ public partial class Item {
      default:f.Classify(g,3,"用途暂无法核实","没有可靠依据，保留。");break;
     }
    }
-   foreach(var file in g.Files){
-    if(scan.Cancel)return;
-    if(!file.Info&&!Removal.Capture(file)){
+   Action<Item> verify=file=>{
+    if(!scan.Cancel&&!file.Info&&!Removal.Capture(file)){
      if(file.Cold!=null){file.Kind=g.Kind;file.Cold=null;}
      file.Classify(g,3,file.Use,"文件状态、类型或位置不满足安全删除条件，仅供查看。","未通过身份、占用或格式复核。");
     }
-   }
+   };
+   // Parallelize only independent cache probes. Deletion stays serial.
+   if(g.Files.Count>=256&&g.Files.Count(f=>f.Cold!=null)>=128)
+    System.Threading.Tasks.Parallel.ForEach(g.Files,new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=2},verify);
+   else foreach(var file in g.Files){if(scan.Cancel)return;verify(file);}
+   if(scan.Cancel)return;
    foreach(var parts in g.Files.GroupBy(f=>new{Dir=f.Cold==null?null:f.Cold.Dir,f.Kind,f.Grade,f.Use,f.Reason,f.Impact,f.Origin,f.Label})){
     var sample=parts.First();var name=g.Name;
     if(g.Kind=="应用缓存"||g.Kind=="旧日志"&&g.Name!="崩溃转储")name=owner+" · "+Path.GetFileName(g.Location);

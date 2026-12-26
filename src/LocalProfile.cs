@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 
 public partial class Scan {
+ internal const string Edition="公开版";
  internal static string ProfileFile{get{return Join(Base,"CleanDesk.settings.txt");}}
  internal static bool HasSettings{get{return File.Exists(ProfileFile);}}
  static readonly HashSet<string> extraDownloads=new HashSet<string>(StringComparer.OrdinalIgnoreCase);

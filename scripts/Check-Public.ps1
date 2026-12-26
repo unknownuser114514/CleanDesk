@@ -29,8 +29,8 @@ foreach($item in Get-ChildItem -LiteralPath $root -File -Recurse -Force){
 "Checked $seen source files"
 if($IncludePackage){
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $file=Join-Path $PackageDir 'CleanDesk-1.8.2-beta.1-win-x64.zip'
-    $source=Join-Path $PackageDir 'CleanDesk-1.8.2-beta.1-source.zip'
+    $file=Join-Path $PackageDir 'CleanDesk-1.8.3-beta.1-win-x64.zip'
+    $source=Join-Path $PackageDir 'CleanDesk-1.8.3-beta.1-source.zip'
     foreach($zip in $file,$source){
         $expected=(Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($zip)
         if([IO.File]::ReadAllText("$zip.sha256").TrimEnd() -cne $expected){throw 'ZIP digest mismatch'}
@@ -54,10 +54,10 @@ if($IncludePackage){
         "Source ZIP checked, $($found.Count) files"
     }finally{$z.Dispose()}
     $exe=Join-Path $PackageDir 'CleanDesk\CleanDesk.exe'
-    if((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -cne '1.8.2-beta.1'){throw 'Release version mismatch'}
+    if((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -cne '1.8.3-beta.1'){throw 'Release version mismatch'}
     $z=[IO.Compression.ZipFile]::OpenRead($file)
     try{
-        $allowed=@('CleanDesk.exe','Winapp2.ini','LICENSE','licenses/Winapp2-License.md','README.md','README.zh-CN.md','PRIVACY.md','SECURITY.md','THIRD_PARTY_NOTICES.md') | ForEach-Object {'CleanDesk/'+$_}
+        $allowed=@('CleanDesk.exe','LICENSE','licenses/Winapp2-License.md','README.md','README.zh-CN.md','PRIVACY.md','SECURITY.md','THIRD_PARTY_NOTICES.md') | ForEach-Object {'CleanDesk/'+$_}
         $found=@()
         foreach($entry in $z.Entries){
             $name=$entry.FullName.Replace('\','/')
@@ -65,7 +65,6 @@ if($IncludePackage){
             $found+=$name
             $rel=$name.Substring(10)
             if($rel -eq 'CleanDesk.exe'){Test-ArchiveFile $entry $exe}
-            elseif($rel -eq 'Winapp2.ini'){Test-ArchiveFile $entry (Join-Path $root 'assets\Winapp2.ini')}
             else{Test-ArchiveFile $entry (Join-Path $root $rel)}
             $stream=$entry.Open()
             $tmp=New-Object IO.MemoryStream

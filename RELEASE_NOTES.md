@@ -1,20 +1,21 @@
-# CleanDesk 1.8.2 beta 1 · 清屿
+# CleanDesk 1.8.3 beta 1 · 清屿
 
 Portable Windows 10/11 x64 utility with a Simplified Chinese interface. Requires .NET Framework 4.8 and WPF. This beta is unsigned. Read the [security notes](SECURITY.md) before running it. Keep protection enabled and stop if a file is blocked.
 
 ## Downloads
 
-- **CleanDesk-1.8.2-beta.1-win-x64.zip** contains the portable app, rules, license and documentation. Check its SHA-256 against the accompanying .sha256 file. Extract the entire archive and run CleanDesk.exe as a standard user.
-- **CleanDesk-1.8.2-beta.1-source.zip** contains the corresponding source, offline build script, test fixtures and resources. See [README.md](README.md) for build instructions.
+- **CleanDesk-1.8.3-beta.1-win-x64.zip** contains the portable app, rules, license and documentation. Check its SHA-256 against the accompanying .sha256 file. Extract the entire archive and run CleanDesk.exe as a standard user.
+- **CleanDesk-1.8.3-beta.1-source.zip** contains the corresponding source, offline build script, test fixtures and resources. See [README.md](README.md) for build instructions.
 
-## Changes since 1.7.1 beta 2
+## Changes since 1.8.2 beta 1
 
-- Review eligible old web and code caches, including complete shared-cache groups. Cautious entries require manual selection and confirmation. Close related applications first. Offline content may be lost.
-- Deep scan checks nested download folders. Confirmed duplicate installers can be included in bulk selection. Other duplicate programs and archives require separate review. Check the retained path.
-- Scan details now show graphics cache age, running application clues, mixed-cache review dates, system storage, patch versions and unreadable locations. Cleanup reports include the observed disk space change.
-- The public build works without a profile and ignores the old private file. For custom settings, see the README. Extract to a fresh, trusted folder.
+- Embed the verified Winapp2 rules and reuse the existing icon for a smaller portable build.
+- Reuse directory buffers and fall back to the framework reader for unsupported paths or listing errors. Release discovery indexes before reviewing results.
+- Render large confirmation lists on demand. Preserve full paths, the retained copy, cancellation by default, and separate confirmation for cautious entries.
 
-快速和深度扫描都能核对旧网页、代码缓存和完整共享缓存组。深扫扩展了下载查重，确认的重复安装包进入建议清理。显卡缓存、系统占用与补丁仅供查看。公开版默认使用通用规则，独立设置见中文说明。
+Extract the archive into a fresh folder. No external Winapp2.ini is needed. The optional public settings file is CleanDesk.settings.txt. It is never included in a release.
+
+规则压缩内置，目录扫描复用缓冲区，扫描结束后释放临时索引。大批量删除确认窗口按需显示完整路径。建议解压到新目录，保留授权说明。可选设置见 [中文说明](README.zh-CN.md)。
 
 **All items start unchecked. Confirmed deletion bypasses the Recycle Bin.** Review every path, including %TEMP%. Shared groups cannot be split. An interruption may leave partial changes.
 

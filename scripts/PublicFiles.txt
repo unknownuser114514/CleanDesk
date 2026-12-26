@@ -19,12 +19,14 @@ assets/Winapp2.ini
 build.ps1
 licenses/Winapp2-License.md
 scripts/Check-Public.ps1
+scripts/Compile.ps1
 scripts/PublicFiles.txt
 src/Advice.cs
 src/App.cs
 src/BlockCache.cs
 src/CachePolicy.cs
 src/Coverage.cs
+src/DirectoryReader.cs
 src/Engines.cs
 src/Folders.cs
 src/GameData.cs
@@ -33,6 +35,7 @@ src/LocalProfile.cs
 src/Packages.cs
 src/Past.cs
 src/Removal.cs
+src/ReviewWindow.cs
 src/Rules.cs
 src/Scan.cs
 src/Scope.cs

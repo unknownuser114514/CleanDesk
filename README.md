@@ -4,18 +4,18 @@ A portable disk cleanup utility for Windows x64. CleanDesk groups files by appli
 
 [中文说明](README.zh-CN.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-**1.8.2 beta 1 · Prerelease.** The executable is unsigned. Read the [security notes](SECURITY.md) before testing and keep antivirus protection enabled.
+**1.8.3 beta 1 · Prerelease.** The executable is unsigned. Read the [security notes](SECURITY.md) before testing and keep antivirus protection enabled.
 
 CleanDesk is a personal open-source project targeting Windows 10 and 11 x64. Testing has been limited to the development PC. Other machines and clean Windows installations have not been verified.
 
 ## Run
 
-Target Windows 10 or 11 x64 with .NET Framework 4.8 and WPF. Extract the full portable archive to a trusted directory. Keep CleanDesk.exe and Winapp2.ini together. Launch CleanDesk.exe as a standard user. No separate scanning utilities, Python, service or network connection are required.
+Target Windows 10 or 11 x64 with .NET Framework 4.8 and WPF. Extract the full portable archive to a trusted directory. Keep the license and notices with the executable. Winapp2 is compressed inside the application. A loose Winapp2.ini is ignored. Launch CleanDesk.exe as a standard user. No separate scanning utilities, Python, service or network connection are required.
 
 1. Select 快速扫描 for routine checks or 深度扫描 to traverse accessible fixed drives. Click 开始扫描.
 2. Open 扫描明细 for coverage and unreadable locations. No elevation is requested. Both scans include the current account’s %TEMP% folder.
 3. Review the risk group and explanation. Double-click a row for individual files. Everything starts unchecked. Bulk selection skips cautious and protected entries.
-4. **核对并永久删除 permanently deletes the confirmed items without using the Recycle Bin.** Review every path. Cancel if a file is unfamiliar, in use, or needed for troubleshooting.
+4. **核对并永久删除 permanently deletes the confirmed items without using the Recycle Bin.** The confirmation window renders rows as you scroll. Review every path, including the retained copy where shown. Cancel if a file is unfamiliar, in use, or needed for troubleshooting.
 
 File sizes are logical bytes. Protected items are informational. Missing installation records do not establish that an application was uninstalled. Steam and standard save locations have partial coverage. There is no comprehensive game manifest. No registry cleanup is performed.
 
@@ -48,7 +48,7 @@ From a standard-user PowerShell 7 session on Windows in the source directory, ru
 .\build.ps1 -Test
 ~~~
 
-The build uses the in-box x64 .NET Framework C# compiler. It checks the rule hash, embeds the UI and icon, runs synthetic checks with -Test, and packages the runtime with its notices. The tests create unique folders under the user profile and temporary directory and permanently remove only their synthetic fixtures. It never starts a drive scan.
+The build uses the in-box x64 .NET Framework C# compiler. It checks the rule hash, embeds the UI, application icon and compressed rule data, runs synthetic checks with -Test, and packages the runtime with its notices. The tests create unique folders under the user profile and temporary directory and permanently remove only their synthetic fixtures. It never starts a drive scan.
 
 Find the unpacked application in `dist/CleanDesk/` and the portable and source ZIPs plus SHA-256 sidecars in `dist/`. Use `-OutputDir .\another-build` for a fresh output location. Existing output directories are refused. The release file list is in scripts/PublicFiles.txt. Run scripts/Check-Public.ps1 -IncludePackage to check the default output against that list and verify package contents and checksums. A rebuild can produce different hashes due to compiler metadata. The hash identifies that specific ZIP.
 

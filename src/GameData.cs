@@ -51,7 +51,7 @@ public partial class Scan {
    }
   }
  }
- void GameFolder(string path,string leaf,string[] fs){
+ void GameFolder(string path,string leaf,IList<string> fs){
   if(leaf=="saved"&&(Under(path,Local)||Under(path,Roam))){
    var title=Leaf(Path.GetDirectoryName(path));
    foreach(var sub in new[]{"SaveGames","Config","SaveData","Profiles"})

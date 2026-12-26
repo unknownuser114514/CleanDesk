@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 
 public partial class Scan {
- public static bool Elevated{get{return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);}}
+ public static bool Elevated{get{using(var id=WindowsIdentity.GetCurrent())return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);}}
  public static void Verify(string path,string digest){
   using(var file=File.OpenRead(path))using(var sha=SHA256.Create())
    if(!Eq(BitConverter.ToString(sha.ComputeHash(file)).Replace("-",""),digest))throw new InvalidDataException("文件校验不匹配 "+Leaf(path));
@@ -20,18 +20,19 @@ public partial class Scan {
   if(Cancel)return; Status="调用 "+name+" · 只读扫描";
   try{action();}catch(Exception ex){Failed++;EngineLines.Add(name+" 未完成 · "+ex.GetBaseException().Message);}
  }
- class Hit{public string Source,Path,App,Reason,Kind,Keep;}
- Dictionary<string,List<Hit>> hits=new Dictionary<string,List<Hit>>(CI);
- Dictionary<string,HashSet<string>> byEngine=new Dictionary<string,HashSet<string>>(CI);
- void Observe(string source,string path,string app,string reason,string kind=null,string keep=null){
+ // Each path has at most one built-in and one Winapp2 observation.
+ sealed class Hit {internal string Source,App,Reason,Kind;internal Hit Next;}
+ Dictionary<string,Hit> hits=new Dictionary<string,Hit>(CI);
+ void Observe(string source,string path,string app,string reason,string kind=null){
   if(Cancel||String.IsNullOrEmpty(path))return;
-  if(!byEngine.ContainsKey(source))byEngine[source]=Set();
-  if(!byEngine[source].Add(path))return;
-  if(!hits.ContainsKey(path))hits[path]=new List<Hit>();
-  hits[path].Add(new Hit{Source=source,Path=path,App=app,Reason=reason,Kind=kind,Keep=keep});
+  Hit first;hits.TryGetValue(path,out first);
+  for(var h=first;h!=null;h=h.Next)if(Eq(h.Source,source))return;
+  var hit=new Hit{Source=source,App=app,Reason=reason,Kind=kind};
+  if(first==null||source=="CleanDesk"){hit.Next=first;hits[path]=hit;}
+  else first.Next=hit;
  }
  void LocalDiagnostics(string dir,IEnumerable<string> filesInDir){
-  if(!(Under(dir,Local)||Under(dir,Roam)||Under(dir,Join(Home,@"AppData\LocalLow"))))return;
+  if(!(Under(dir,Local)||Under(dir,Roam)||Under(dir,low)))return;
   if(!CacheHint.IsMatch(dir)&&!Regex.IsMatch(dir,@"(?i)\\(crashes|crashreports|reports|diagnostics|crashdumps|dumps)(\\|$)"))return;
   foreach(string f in filesInDir){
    if(!Diagnostic.IsMatch(Leaf(f))||Sensitive.IsMatch(f))continue;
@@ -46,8 +47,7 @@ public partial class Scan {
   var merged=new Dictionary<string,int>(CI);var added=new Dictionary<string,int>(CI);
   foreach(var kv in hits){
    if(Cancel)return;
-   string p=kv.Key;var sources=kv.Value;
-   var top=sources.FirstOrDefault(h=>h.Source=="CleanDesk")??sources[0];
+   string p=kv.Key;var top=kv.Value;
    try{
     Item file;bool existing=index.TryGetValue(p,out file);
     if(!existing){
@@ -64,11 +64,11 @@ public partial class Scan {
       row=new Item{Kind=kind,Name=app,Location=baseDir,Reason=reason};
       buckets.Add(key,row);
      }
-     file=new Item{Kind=kind,Name=fi.Name,Location=p,Stamp=fi.LastWriteTimeUtc,Bytes=fi.Length,Reason=reason,Other=top.Keep};
+     file=new Item{Kind=kind,Name=fi.Name,Location=p,Stamp=fi.LastWriteTimeUtc,Bytes=fi.Length,Reason=reason};
      row.Files.Add(file);row.Bytes+=fi.Length;index[p]=file;files.Add(p);
     }
-    file.Origin=String.Join(" + ",sources.Select(h=>h.Source).OrderBy(x=>x));
-    foreach(var h in sources){
+    file.Origin=top.Next==null?top.Source:"CleanDesk + Winapp2";
+    for(var h=top;h!=null;h=h.Next){
      if(!merged.ContainsKey(h.Source)){merged[h.Source]=0;added[h.Source]=0;}
      merged[h.Source]++;if(!existing&&h==top)added[h.Source]++;
     }

@@ -1,4 +1,4 @@
-﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="清屿  ·  CleanDesk 1.8.2 Beta 1" WindowStartupLocation="CenterScreen" Width="1210" Height="804" MinWidth="1030" MinHeight="665" FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="#152C46" Background="#F5F8FC" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="清屿  ·  CleanDesk 1.8.3 Beta 1" WindowStartupLocation="CenterScreen" Width="1210" Height="804" MinWidth="1030" MinHeight="665" FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="#152C46" Background="#F5F8FC" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="Button">
   <Setter Property="Padding" Value="12,8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Background" Value="#F0F5FC"/><Setter Property="Foreground" Value="#234868"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -43,7 +43,7 @@
  <Border Name="Sidebar" DockPanel.Dock="Left" Width="185" Padding="13,22,13,14"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0.2,1"><GradientStop Offset="0" Color="#102D4C"/><GradientStop Offset="1" Color="#0B1D36"/></LinearGradientBrush></Border.Background>
  <DockPanel><StackPanel DockPanel.Dock="Bottom" Margin="12,5">
  <StackPanel Orientation="Horizontal"><Ellipse Width="7" Height="7" Fill="#54DEBC" Margin="0,0,8,0"/><TextBlock Text="本地运行" Foreground="#A8C8DF" FontSize="12"/></StackPanel>
- <TextBlock Text="CleanDesk   /   1.8.2 Beta 1" FontFamily="Segoe UI" Foreground="#A8BDD4" FontSize="12" Margin="0,5,0,0"/></StackPanel>
+ <TextBlock Text="CleanDesk   /   1.8.3 Beta 1" FontFamily="Segoe UI" Foreground="#A8BDD4" FontSize="12" Margin="0,5,0,0"/></StackPanel>
  <StackPanel>
  <StackPanel Orientation="Horizontal" Margin="9,1,0,14"><Image Name="Logo" Width="45" Height="45" RenderOptions.BitmapScalingMode="HighQuality"/><StackPanel Margin="10,0,0,0"><TextBlock Text="清屿" FontSize="20" FontWeight="Bold" Foreground="White"/><TextBlock Text="CleanDesk" FontSize="12" Foreground="#AFD8F7" FontFamily="Segoe UI"/></StackPanel></StackPanel>
  <TextBlock Style="{StaticResource sideTitle}" Text="扫描模式"/>

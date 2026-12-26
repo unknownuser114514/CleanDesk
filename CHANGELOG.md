@@ -1,4 +1,10 @@
-﻿# 1.8.2-beta.1
+﻿# 1.8.3-beta.1
+
+- Embed the verified Winapp2 rules and reuse the existing icon for a smaller portable build.
+- Reuse directory buffers and fall back to the framework reader for unsupported paths or listing errors. Release discovery indexes before reviewing results.
+- Render large confirmation lists on demand. Preserve full paths, the retained copy, cancellation by default, and separate confirmation for cautious entries.
+
+# 1.8.2-beta.1
 
 - Review independent and shared caches with age, format, process and file identity checks. Mixed-age groups remain protected.
 - Extend duplicate detection below Downloads and revalidate the retained copy at deletion. Recommend only recognized duplicate installers.

@@ -55,7 +55,7 @@ public partial class Scan {
    var p=Join(d,"TempState");if(Directory.Exists(p))Inventory(p,"临时文件","应用临时区 · "+Leaf(d).Split('_')[0],"商店应用 TempState");
   }
  }
- void TrackExecutables(string p,string[] fs){
+ void TrackExecutables(string p,IList<string> fs){
   foreach(string f in fs)if(f.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)){
    string leaf=Norm(Path.GetFileNameWithoutExtension(f));
    if(leaf.Length>2)binaries.Add(leaf);

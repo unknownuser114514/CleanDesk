@@ -11,9 +11,10 @@ public partial class Item : INotifyPropertyChanged {
  public string Kind{get;set;} public string Name{get;set;} public string Location{get;set;} public string Reason{get;set;}
  public long Bytes{get;set;} public DateTime Stamp; public bool Risk, Info, Saved; public string Origin{get;set;}
  public bool CanPick {get{return !Info&&(!TempGroup||Files.Any(f=>!f.Info));}}
- public List<Item> Files=new List<Item>();
- public int Count{get{return Files.Count;}}
- public string CountLabel{get{int n=Files.Count(f=>f.Pick);return n==0||n==Count?Count.ToString():n+"/"+Count;}}
+ List<Item> members;
+ public List<Item> Files{get{return members??(members=new List<Item>());}set{members=value;}}
+ public int Count{get{return members==null?0:members.Count;}}
+ public string CountLabel{get{if(Count==0)return "0";int n=Files.Count(f=>f.Pick);return n==0||n==Count?Count.ToString():n+"/"+Count;}}
  public string Size{get{return Info&&Bytes==0?"—":Format(TempGroup?SelectableBytes:Bytes);}}
  public static string Format(long b){double v=b;int i=0;while(v>=1024 && i<4){v/=1024;i++;}return v.ToString(i==0?"0":"0.##")+" "+new[]{"B","KiB","MiB","GiB","TiB"}[i];}
  public event PropertyChangedEventHandler PropertyChanged;
@@ -32,7 +33,11 @@ public partial class Scan {
  static string Join(string p,string q){return Path.Combine(p,q);}
  static string Leaf(string p){return Path.GetFileName(p);}
  static bool Eq(string a,string b){return CI.Equals(a,b);}
- static bool Under(string a,string b){return !String.IsNullOrEmpty(b)&&(Eq(a,b)||a.StartsWith(b.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase));}
+ static bool Under(string a,string b){
+  if(String.IsNullOrEmpty(a)||String.IsNullOrEmpty(b))return false;
+  int n=b.Length;while(n>0&&b[n-1]=='\\')n--;
+  return Eq(a,b)||(a.Length>n&&a[n]=='\\'&&String.Compare(a,0,b,0,n,StringComparison.OrdinalIgnoreCase)==0);
+ }
  static string Norm(string x){return Regex.Replace(x.ToLowerInvariant(),@"[^\p{L}\d]","");}
  public static bool Allowed(string p){
   if(!LocalFixed(p)||!Path.IsPathRooted(p)||!Eq(Path.GetFullPath(p),p)||Under(p,Base.TrimEnd('\\'))||p.StartsWith(@"\\")||p.IndexOf(':',2)>=0)return false;
@@ -89,28 +94,24 @@ public partial class Scan {
  static Regex ver=new Regex(@"^app-(\d+\.\d+(?:\.\d+){0,2})$",RegexOptions.IgnoreCase);
  void Walk(string root){
   Stack<string> todo=new Stack<string>();todo.Push(root);
+  var fs=new List<string>();var subdirs=new List<string>();
   while(todo.Count>0&&!Cancel){
    string p=todo.Pop(),n=Leaf(p).ToLowerInvariant();
    if(!LocalFixed(p)||!seen.Add(p)||!Normal(p)||Eq(p,Base.TrimEnd('\\'))||SkipBranch(p,n))continue;
    if(++Dirs%100==0)Status=Dirs.ToString("N0")+" 个目录  ·  "+p;
    if(n==".ssh"||n==".aws"||n==".gnupg"||n=="$recycle.bin"||n==".workbuddy"||n==".git"||n=="system volume information"||n=="windowsapps"||n=="winsxs"||n=="driverstore"||n=="installer"&&Eq(Path.GetDirectoryName(p),Environment.GetFolderPath(Environment.SpecialFolder.Windows)))continue;
    if(n=="steamapps"){libraries.Add(p);if(Directory.Exists(Join(Path.GetDirectoryName(p),"userdata")))steam.Add(Path.GetDirectoryName(p));}
-   var fsList=new List<string>();var subdirs=new List<string>();
    for(int attempt=0;attempt<2;attempt++)try{
-    foreach(var entry in new DirectoryInfo(p).EnumerateFileSystemInfos()){
-     if(Cancel)return;
-     if(entry is DirectoryInfo)subdirs.Add(entry.FullName);
-     else fsList.Add(entry.FullName);
-    }
+    ReadNames(p,fs,subdirs,false);
+    if(Cancel)return;
     if(attempt==1)recovered++;
     break;
    }catch(Exception e){
-    if(attempt==0&&CanRetry(p,e)){fsList.Clear();subdirs.Clear();continue;}
+    if(attempt==0&&CanRetry(p,e))continue;
     Gap(p,e);break;
    }
-   var fs=fsList.ToArray();
    TrackExecutables(p,fs);GameFolder(p,n,fs);MatchRules(p,fs);LocalDiagnostics(p,fs);
-   if((Under(p,Local)||Under(p,Roam)||Under(p,Join(Home,@"AppData\LocalLow")))&&
+   if((Under(p,Local)||Under(p,Roam)||Under(p,low))&&
       (n=="savegames"||n=="savedgames"||n=="saves"||n=="saved games")){
     Add(p,"游戏存档",Leaf(Path.GetDirectoryName(p))+" · "+Leaf(p),
         "按目录名识别的存档线索，可能含个人数据。仅统计，不删除。",0,true);
@@ -207,7 +208,23 @@ public partial class Scan {
   if(!Regex.IsMatch(id,@"^\d+$")||ids.Contains(id)||!Normal(p))return;
   Add(p,"残留线索","Steam · "+id,"没有找到对应的安装清单。可能是云存档或暂停的下载，保留。",0,true);
  }
+ void DropDiscoveryIndexes(){
+  // Results and per-file verification records remain available to the review window.
+  foreach(var set in new[]{seen,files,verifiedParents,binaryFolders,binaries,installedNames,packageNames,winMatches,gamePaths}){
+   set.Clear();set.TrimExcess();
+  }
+  hits=new Dictionary<string,Hit>(CI);
+  ruleMap=new Dictionary<string,List<Rule>>(CI);
+  downloads.Clear();downloads.TrimExcess();versions.Clear();versions.TrimExcess();
+ }
  public void Run(){
+  try{RunCore();}finally{DropDiscoveryIndexes();}
+  if(Cancel)return;
+  Item.Apply(this);
+  if(Cancel)return;
+  CollectBlocks();Overview();Clock.Stop();Summary();
+ }
+ void RunCore(){
   Regex.CacheSize=Math.Max(Regex.CacheSize,96);
   Clock.Start();ReadStatus();ProcessEvidence();
   // Claim TEMP paths before other rules can split them across results.
@@ -229,6 +246,6 @@ public partial class Scan {
   }
   if(!Cancel)DiscoverGameData();if(!Cancel)Games();if(!Cancel)Remnants();
   if(!Cancel)ExternalResults();
-  if(!Cancel){Extras();GroupGameData();Item.Apply(this);CollectBlocks();Overview();Clock.Stop();Summary();}
+  if(!Cancel){Extras();GroupGameData();}
  }
 }

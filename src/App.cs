@@ -31,13 +31,18 @@ class Desk {
  Button B(string id){return Get<Button>(id);} TextBlock T(string id){return Get<TextBlock>(id);}
  DataGrid grid;ComboBox category,rating,source;TextBox search;Scan scan;DispatcherTimer timer;
  List<Item> all=new List<Item>(),view=new List<Item>();bool batch,active,cleaning;
+ static BitmapImage cachedArt;
  static Window Create(){using(var stream=typeof(Desk).Assembly.GetManifestResourceStream("Main.xaml")){
   var win=(Window)XamlReader.Load(stream);var table=(DataGrid)win.FindName("Table");
   var bounds=SystemParameters.WorkArea;
   win.Width=Math.Min(win.Width,bounds.Width);win.Height=Math.Min(win.Height,bounds.Height);
-  var art=new BitmapImage();
-  using(var logo=typeof(Desk).Assembly.GetManifestResourceStream("Qingyu.png")){
-   art.BeginInit();art.CacheOption=BitmapCacheOption.OnLoad;art.StreamSource=logo;art.EndInit();art.Freeze();
+  var art=cachedArt;
+  if(art==null){
+   art=new BitmapImage();
+   using(var logo=typeof(Desk).Assembly.GetManifestResourceStream("Qingyu.png")){
+    art.BeginInit();art.CacheOption=BitmapCacheOption.OnLoad;art.StreamSource=logo;art.EndInit();art.Freeze();
+   }
+   cachedArt=art;
   }
   win.Icon=art;foreach(string key in new[]{"Logo","Hero"})((Image)win.FindName(key)).Source=art;
   var name=table.Columns[2];var path=table.Columns[7];
@@ -56,7 +61,7 @@ class Desk {
   try{Process.Start(new ProcessStartInfo(file){UseShellExecute=true});}catch(Exception e){Message(e.Message);}
  }
  public Desk(){
-  w=Create();w.Title+="  ·  公开版";grid=Get<DataGrid>("Table");category=Get<ComboBox>("Category");rating=Get<ComboBox>("Rating");rating.ItemsSource=new[]{"建议清理","核对再删","谨慎处理","已保护 · 只读","全部候选","所有项目含保护"};rating.SelectedIndex=0;rating.SelectionChanged+=(s,e)=>{category.SelectedIndex=0;Filter();};search=Get<TextBox>("Search");
+  w=Create();w.Title+="  ·  "+Scan.Edition;grid=Get<DataGrid>("Table");category=Get<ComboBox>("Category");rating=Get<ComboBox>("Rating");rating.ItemsSource=new[]{"建议清理","核对再删","谨慎处理","已保护 · 只读","全部候选","所有项目含保护"};rating.SelectedIndex=0;rating.SelectionChanged+=(s,e)=>{category.SelectedIndex=0;Filter();};search=Get<TextBox>("Search");
   source=Get<ComboBox>("SourceBox");source.ItemsSource=new[]{"所有来源"};source.SelectedIndex=0;source.SelectionChanged+=(s,e)=>Filter();
   timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(300)};timer.Tick+=(s,e)=>T("Status").Text=scan.Status;
   B("Coverage").Click+=(s,e)=>Report();B("Start").Click+=(s,e)=>Start();B("Clean").Click+=(s,e)=>Clean();
@@ -215,18 +220,8 @@ class Desk {
   }
   var scopes=new HashSet<string>(list.Select(f=>f.Location),StringComparer.OrdinalIgnoreCase);
   if(list.Any(f=>!String.IsNullOrEmpty(f.Other)&&scopes.Contains(f.Other))){Message("选择中包含必须保留的副本。请重新选择。");return;}
-  var summary=String.Join("\n",list.GroupBy(f=>f.Kind).Select(g=>g.Key+"   "+g.Count()+" 个"));
-  if(list.Any(f=>f.Block!=null))summary+="\n共享网页缓存按组清理，退出应用后确认。离线内容可能失效。";
-  var ask=new Window{Owner=w,Title="永久删除前核对",Width=660,Height=475,MinWidth=490,MinHeight=360,WindowStartupLocation=WindowStartupLocation.CenterOwner};
-  var panel=new DockPanel{Margin=new Thickness(20)};
-  var head=new TextBlock{Text="永久删除 "+list.Count+" 项  ·  "+Item.Format(list.Sum(f=>f.Bytes))+"\n不会移入回收站，无法撤销。请核对以下完整路径。",FontSize=16,Foreground=Brushes.Firebrick,Margin=new Thickness(0,0,0,12)};
-  DockPanel.SetDock(head,Dock.Top);panel.Children.Add(head);
-  var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,14,0,0)};
-  var no=new Button{Content="取消",IsCancel=true,IsDefault=true,Padding=new Thickness(20,8,20,8)};
-  var yes=new Button{Content="永久删除",Background=Brushes.Firebrick,Foreground=Brushes.White,Padding=new Thickness(20,8,20,8),Margin=new Thickness(12,0,0,0)};
-  yes.Click+=(s,e)=>ask.DialogResult=true;actions.Children.Add(no);actions.Children.Add(yes);DockPanel.SetDock(actions,Dock.Bottom);panel.Children.Add(actions);
-  panel.Children.Add(new TextBox{Text=summary+"\n\n"+String.Join("\n",list.Select(f=>(f.EmptyFolder?"[仅空目录] ":"[文件] ")+f.Level+"  "+f.Location+(f.Duplicate?"    保留 → "+f.Other:""))),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-  ask.Content=panel;if(ask.ShowDialog()!=true)return;
+  var ask=ReviewWindow.Create(w,list);
+  if(ask.ShowDialog()!=true)return;
   if(list.Any(f=>f.Grade==2)&&MessageBox.Show(w,"含谨慎处理项。请关闭对应程序，核实副本和离线内容。确认已有备份并永久删除？","再次确认",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
   cleaning=true;B("Start").IsEnabled=false;B("Clean").IsEnabled=false;
   long removedBytes=0;

@@ -2,7 +2,7 @@
 
 ## Winapp2 project
 
-CleanDesk ships the original Winapp2.ini version 261121 by the [Winapp2 contributors](https://github.com/MoscaDotTo/Winapp2). The data is unchanged. Its SHA-256 is BF106CA3B4205E6B1B18F802CBAAE430B67A5CD6591CF64DC293757EC78F60E9.
+CleanDesk ships the original Winapp2.ini version 261121 by the [Winapp2 contributors](https://github.com/MoscaDotTo/Winapp2). The executable embeds a compressed copy. The source archive includes the original file. The decompressed data is unchanged. Its SHA-256 is BF106CA3B4205E6B1B18F802CBAAE430B67A5CD6591CF64DC293757EC78F60E9.
 
 [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/) · [Full license](licenses/Winapp2-License.md) · [Upstream](https://github.com/MoscaDotTo/Winapp2/blob/master/Winapp2.ini)
 

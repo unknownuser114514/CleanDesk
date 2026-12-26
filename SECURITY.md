@@ -1,6 +1,6 @@
 ﻿# Security and release status
 
-**Unsigned beta.** Testing has been limited to the development PC. Other computers and clean Windows installations have not been verified. CleanDesk checks the size and SHA-256 of the bundled Winapp2 rule file before parsing it.
+**Unsigned beta.** Testing has been limited to the development PC. Other computers and clean Windows installations have not been verified. CleanDesk checks the uncompressed size and SHA-256 of the embedded Winapp2 rule data before parsing it.
 
 Keep antivirus protection enabled. If a file is blocked, stop and keep it in quarantine. Share the release version and file hash privately when reporting a problem. Do not restore blocked binaries or add exclusions. Do not publish real paths, credentials or user data.
 

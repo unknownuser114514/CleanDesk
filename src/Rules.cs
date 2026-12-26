@@ -7,10 +7,11 @@ using System.Text.RegularExpressions;
 
 public partial class Scan {
  class Rule {
-  internal string App,Pattern;
+  internal string App,Reason;
   internal Regex Folder,File;
  }
  Dictionary<string,List<Rule>> ruleMap=new Dictionary<string,List<Rule>>(CI);
+ readonly HashSet<int> ruleLengths=new HashSet<int>();
  int sections,accepted,expanded; HashSet<string> winMatches=Set();
  const string WinKey="Winapp2";
  static string Glob(string s){
@@ -21,27 +22,46 @@ public partial class Scan {
  static Regex Sensitive=HotPattern(@"(?i)(^|\\)(auth|backup|backups|sessions?|storage|local storage|session storage|indexeddb|passwords?|password manager|web storage|user data\\[^\\]+\\extensions|history|cookies?|credentials|recovery|workspaceStorage|wallet|identity|secrets|downloads?|autosave|databases?|profile backups|saves?|cache2\\doomed|keyring|service worker|mod[s]?|vault|accounts?|transactions?)(\\|$)|\.(sqlite\d*|sav|save|db|mdb|key|pem|pfx|docx?|xlsx?|pptx?|pdf|py|ps1|exe|dll|sys|iso|wav|mp4|jpe?g|gif|svg|png|bat|cmd|ini|cfg|vdf|js|xml|json|ldb|dat|bak|kdbx|crdownload)$");
  static Regex Diagnostic=HotPattern(@"\.(log(?:\.\d+)?(?:\.gz)?|tmp|temp|dmp|mdmp|hdmp|etl|wer|trace)$|[_.-]log\.txt$");
  static Regex CacheHint=HotPattern(@"cache|crashpad|crashreports|\\(temp|tmp|dump|logs?|crashdumps|reports|diagnostics|traces)(\\|$)");
- void ReadRules(){
-  string[] lines;
-  var path=Join(Base,"Winapp2.ini");
-  using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
-   if(stream.Length!=1829879)throw new InvalidDataException("Winapp2 规则大小异常");
-   using(var sha=System.Security.Cryptography.SHA256.Create()){
-    if(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")!="BF106CA3B4205E6B1B18F802CBAAE430B67A5CD6591CF64DC293757EC78F60E9")
-     throw new InvalidDataException("Winapp2 规则校验失败");
+ internal static byte[] ReadRuleBytes(Stream input){
+  const int expected=1829879;
+  byte[] bytes=new byte[expected];
+  using(var decoded=new System.IO.Compression.GZipStream(input,System.IO.Compression.CompressionMode.Decompress)){
+   int pos=0;
+   while(pos<bytes.Length){
+    int got=decoded.Read(bytes,pos,bytes.Length-pos);
+    if(got==0)throw new InvalidDataException("Winapp2 规则不完整");
+    pos+=got;
    }
-   stream.Position=0;
-   using(var reader=new StreamReader(stream,Encoding.UTF8,true))lines=reader.ReadToEnd().Split('\n');
+   if(decoded.ReadByte()!=-1)throw new InvalidDataException("Winapp2 规则大小异常");
   }
+  using(var sha=System.Security.Cryptography.SHA256.Create()){
+   if(BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","")!="BF106CA3B4205E6B1B18F802CBAAE430B67A5CD6591CF64DC293757EC78F60E9")
+    throw new InvalidDataException("Winapp2 规则校验失败");
+  }
+  return bytes;
+ }
+ internal static byte[] BuiltInRules(){
+  using(var src=typeof(Scan).Assembly.GetManifestResourceStream("Winapp2.ini.gz")){
+   if(src==null)throw new InvalidDataException("缺少内置规则");
+   return ReadRuleBytes(src);
+  }
+ }
+ void ReadRules(){
+  using(var reader=new StreamReader(new MemoryStream(BuiltInRules(),false),Encoding.UTF8,true)){
+   ParseLines(reader);
+  }
+ }
+ void ParseLines(StreamReader reader){
   string title=null;var specs=new List<string>();bool skip=false;
-  foreach(string raw in lines.Concat(new[]{"[end]"})){
-   string l=raw.Trim();
+  for(;;){
+   string raw=reader.ReadLine();string l=raw==null?"[end]":raw.Trim();
    if(l.StartsWith("[")&&l.EndsWith("]")){
     if(title!=null){
      sections++;
      if(!skip&&!Regex.IsMatch(title,@"(?i)password|autofill|cookies?|form data|bookmark|credentials?|recovery|backup|history|privacy|profiles?|session|tokens?|saved data|usernames?|chat log|recent files|recent documents|clipboard|sync data|license|wallet|restore|windows update|saved games|registry|event log|game saves|installer cache"))
       foreach(string spec in specs)Register(title,spec);
     }
+    if(raw==null)break;
     specs.Clear();skip=false;title=l.Trim('[',']',' ','*');continue;
    }
    if(Regex.IsMatch(l,@"(?i)^(Warning|ExcludeKey\d*|ExcludeKey|NotDetect\w*)="))skip=true;
@@ -79,14 +99,18 @@ public partial class Scan {
     start=Join(start,part);
    }
    if(!Directory.Exists(start))continue;
+   ruleLengths.Add(start.Length);
    if(!ruleMap.ContainsKey(start))ruleMap[start]=new List<Rule>();
-   ruleMap[start].Add(new Rule{App=title,Pattern=specification,Folder=FilterRegex("^"+Glob(Join(root,rel))+(a.Length==3?@"(?:\\.*)?":"")+"$"),File=FilterRegex("^(?:"+String.Join("|",masks.Select(x=>Glob(x)))+")$")});
+   ruleMap[start].Add(new Rule{App=title,Reason="Winapp2 · "+title,Folder=FilterRegex("^"+Glob(Join(root,rel))+(a.Length==3?@"(?:\\.*)?":"")+"$"),File=FilterRegex("^(?:"+String.Join("|",masks.Select(x=>Glob(x)))+")$")});
    expanded++;
   }
  }
- void MatchRules(string dir,string[] fs){
-  if(fs.Length==0||ruleMap.Count==0)return;
-  for(string start=dir;start!=null;start=Path.GetDirectoryName(start)){
+ void MatchRules(string dir,IList<string> fs){
+  if(fs.Count==0||ruleMap.Count==0)return;
+  // Walk produces canonical drive paths. Avoid normalizing the same path at every level.
+  for(int end=dir.Length;end>=3;end=end==3?0:Math.Max(3,dir.LastIndexOf('\\',end-1))){
+   if(!ruleLengths.Contains(end))continue;
+   string start=end==dir.Length?dir:dir.Substring(0,end);
    List<Rule> found;if(!ruleMap.TryGetValue(start,out found))continue;
    foreach(var r in found){
     try{
@@ -96,7 +120,7 @@ public partial class Scan {
       if(Cancel)return;
       if(!r.File.IsMatch(Leaf(f))||Sensitive.IsMatch(f)||(!cacheFolder&&!Diagnostic.IsMatch(f)))continue;
       winMatches.Add(r.App);
-      Observe(WinKey,f,r.App,"Winapp2 · "+r.App);
+      Observe(WinKey,f,r.App,r.Reason);
      }
     }catch(RegexMatchTimeoutException){ruleTimeouts++;}
    }
