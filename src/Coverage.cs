@@ -16,7 +16,7 @@ public partial class Scan {
  Dictionary<string,string> causes=new Dictionary<string,string>(CI);
  public int Denied{get{return causes.Values.Count(x=>x=="访问被拒绝");}}
  void Gap(string p,Exception e=null){
-  causes[p]=e is UnauthorizedAccessException?"访问被拒绝":e is PathTooLongException?"路径过长":e is DirectoryNotFoundException||e is FileNotFoundException?"文件已变动":e==null?"无法读取":e.GetType().Name;
+  causes[p]=Busy(e)?"文件占用":e is UnauthorizedAccessException?"访问被拒绝":e is PathTooLongException?"路径过长":e is DirectoryNotFoundException||e is FileNotFoundException?"文件已变动":e==null?"无法读取":e.GetType().Name;
   Errors++;
   if(inaccessible.Add(p))Gaps.Add(p);
  }
@@ -98,15 +98,17 @@ public partial class Scan {
     string v=Join(root,@"Ubisoft\Ubisoft Game Launcher\version.txt");
     try{if(File.Exists(v)&&Allowed(v)&&new FileInfo(v).Length<128&&Int32.TryParse(File.ReadAllText(v).Trim(),out current)&&current>0)break;}catch(Exception e){Gap(v,e);}
    }
+   var batches=new Dictionary<string,int>(CI);
    foreach(string p in Children(patch,true)){
-    int b;if(!Int32.TryParse(Leaf(p),out b)||!Normal(p))continue;
-    Add(p,"更新补丁","Ubisoft Connect · "+b,(current>0?"本机启动器版本 "+current+"，此目录版本 "+b+"。":"未核实当前启动器版本。")+(b>current?"可能是待应用的更新，无法确定是累积包还是增量包。":"可能是旧版本或回退包。"),0,true);
+    int b;if(Int32.TryParse(Leaf(p),out b)&&b>0&&Normal(p))batches[p]=b;
    }
+   highestPatch=batches.Values.DefaultIfEmpty(0).Max();
+   foreach(var entry in batches.OrderByDescending(x=>x.Value))PatchHint(entry.Key,entry.Value,current);
   }
  }
  void Remnants(){
   Status="核对卸载记录、主程序、应用数据与注册表";
-  InstalledEvidence();
+  LoadEvidence();InstalledEvidence();
   GameExtras();
   string low=Join(Home,@"AppData\LocalLow");
   var areas=new[]{Local,Roam,low,Common};
@@ -126,7 +128,7 @@ public partial class Scan {
    if(k=="comccswitchdesktop"&&SeenApp("ccswitch"))continue;
    if(k=="pcappstore"&&SeenApp("pcappstore","联想应用商店","lenovopcstore"))continue;
    if(!known&&(dirs.Count<2&&!userKeys.Contains(k)||Regex.IsMatch(k,@"^(microsoft|windows|intel|nvidia|amd|apple|adobe|asus|logi|realtek|google|wegame|unity|unreal|epic|ubisoft|valve|steam|eaapp|directx|vulkan|vmware|packages|temp|cache|comms|connecteddevices|crash|programs|data|sentry|tencent|baidu|netease|miho|openai|codex|workbuddy|github|python|pip|conda|anaconda|nuget|node|yarn|font|dotnet|origin|jetbrains|android|msbuild|discord|mozilla|local|d3d|squirrel|common|system|application|history|office|drivers|desktop|default|webview|plugin|virtualstore|onedrive|acrobat|audio|huorong|security|defender)")))continue;
-   if(SeenApp(k))continue;
+   if(SeenApp(k)||LiveEvidence(k))continue;
    var cacheDirs=new List<string>();bool skip=false;
    foreach(var dir in dirs){
     foreach(var d in new[]{"Cache","Code Cache","GPUCache","logs","log","temp","Crashpad","storecache","EBWebView","DawnCache","cache_data","SCDIcon","Popup","sdk"}){
@@ -163,10 +165,44 @@ public partial class Scan {
    if(userKeys.Contains(k))Note("注册表",Leaf(dirs[0]),@"HKEY_CURRENT_USER\Software\"+Leaf(dirs[0]),evidence);
   }
  }
+ internal static string GapArea(string p){
+  if(Under(p,Windir))return "Windows 目录";
+  if(Under(p,Join(Local,"Packages")))return "商店应用";
+  if(Under(p,Home))return "当前用户目录";
+  if(Under(p,Common))return "程序公共数据";
+  if(Under(p,Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles))||
+     Under(p,Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)))return "程序安装区";
+  return "其他位置";
+ }
+ internal string GapSummary(){
+  var list=Gaps.GroupBy(p=>causes[p]).OrderByDescending(g=>g.Count())
+    .Select(g=>g.Key+" "+g.Count()+" 处（"+String.Join("、",g.GroupBy(GapArea).OrderByDescending(k=>k.Count()).Select(k=>k.Key+" "+k.Count()))+"）");
+  return "未读分析  ·  "+(Gaps.Count==0?"无未读位置":String.Join("    ",list))+
+    "。占用重试成功 "+recovered+" 次。拒绝访问时保留原权限，路径变化或文件占用可稍后复扫。";
+ }
+ internal static bool Busy(Exception e){
+  return e is IOException&&((e.HResult&65535)==32||(e.HResult&65535)==33);
+ }
+ int retries,recovered;
+ bool CanRetry(string path,Exception e){
+  if(!Busy(e)||Cancel||retries>=8)return false;
+  retries++;
+  System.Threading.Thread.Sleep(15);
+  try{return !Cancel&&Allowed(path);}catch{return false;}
+ }
+ internal T[] EnumerateOnceMore<T>(string p,Func<T[]> read){
+  try{return read();}catch(Exception e){
+   if(!CanRetry(p,e)){Gap(p,e);return new T[0];}
+   try{
+    var result=read();recovered++;return result;
+   }catch(Exception retry){Gap(p,retry);return new T[0];}
+  }
+ }
  public void Summary(){
   var b=new StringBuilder();b.AppendLine("本次扫描覆盖    "+DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
   foreach(var line in EngineLines)b.AppendLine(line);b.AppendLine();
   b.AppendLine("读取异常共 "+Errors+" 次，按路径去重 "+Gaps.Count+" 处，其中拒绝访问 "+Denied+" 处。单个目录可因列举文件和子目录重复报错。");
+  b.AppendLine(GapSummary());
   b.AppendLine(Mode+"    "+Clock.Elapsed.TotalSeconds.ToString("F1")+" 秒    ·    遍历 "+Dirs.ToString("N0")+" 个目录");
   b.AppendLine(ScopeText);
   b.AppendLine("WorkBuddy 专用缓存、日志和临时区只读统计    "+workFiles+" 个文件，"+Item.Format(workSize)+"。未访问 memory、workspace 或备份。");

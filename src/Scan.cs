@@ -15,7 +15,7 @@ public partial class Item : INotifyPropertyChanged {
  public int Count{get{return Files.Count;}}
  public string CountLabel{get{int n=Files.Count(f=>f.Pick);return n==0||n==Count?Count.ToString():n+"/"+Count;}}
  public string Size{get{return Info&&Bytes==0?"—":Format(TempGroup?SelectableBytes:Bytes);}}
- public static string Format(long b){double v=b;int i=0;while(v>=1024 && i<4){v/=1024;i++;}return v.ToString(i==0?"0":"0.##")+" "+new[]{"B","KB","MB","GB","TB"}[i];}
+ public static string Format(long b){double v=b;int i=0;while(v>=1024 && i<4){v/=1024;i++;}return v.ToString(i==0?"0":"0.##")+" "+new[]{"B","KiB","MiB","GiB","TiB"}[i];}
  public event PropertyChangedEventHandler PropertyChanged;
  bool pick;
  public bool Pick{get{return pick;}set{if(!CanPick)return;pick=value;if(PropertyChanged!=null){PropertyChanged(this,new PropertyChangedEventArgs("Pick")); PropertyChanged(this,new PropertyChangedEventArgs("CountLabel"));}}}
@@ -44,12 +44,10 @@ public partial class Scan {
  }
  string[] Children(string path,bool dirs){
   if(inaccessible.Contains(path)&&causes[path]=="访问被拒绝")return new string[0];
-  try{return dirs?Directory.GetDirectories(path):Directory.GetFiles(path);}
-  catch(Exception e){Gap(path,e);return new string[0];}
+  return EnumerateOnceMore(path,()=>dirs?Directory.GetDirectories(path):Directory.GetFiles(path));
  }
  FileInfo[] FileEntries(string path){
-  try{return new DirectoryInfo(path).GetFiles();}
-  catch(Exception e){Gap(path,e);return new FileInfo[0];}
+  return EnumerateOnceMore(path,()=>new DirectoryInfo(path).GetFiles());
  }
  static bool Normal(string path){try{return (File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Offline))==0;}catch{return false;}}
  public void Add(string path,string kind,string name,string reason,int age,bool risk,Func<string,bool> match=null){
@@ -98,13 +96,18 @@ public partial class Scan {
    if(n==".ssh"||n==".aws"||n==".gnupg"||n=="$recycle.bin"||n==".workbuddy"||n==".git"||n=="system volume information"||n=="windowsapps"||n=="winsxs"||n=="driverstore"||n=="installer"&&Eq(Path.GetDirectoryName(p),Environment.GetFolderPath(Environment.SpecialFolder.Windows)))continue;
    if(n=="steamapps"){libraries.Add(p);if(Directory.Exists(Join(Path.GetDirectoryName(p),"userdata")))steam.Add(Path.GetDirectoryName(p));}
    var fsList=new List<string>();var subdirs=new List<string>();
-   try{
+   for(int attempt=0;attempt<2;attempt++)try{
     foreach(var entry in new DirectoryInfo(p).EnumerateFileSystemInfos()){
      if(Cancel)return;
      if(entry is DirectoryInfo)subdirs.Add(entry.FullName);
      else fsList.Add(entry.FullName);
     }
-   }catch(Exception e){Gap(p,e);}
+    if(attempt==1)recovered++;
+    break;
+   }catch(Exception e){
+    if(attempt==0&&CanRetry(p,e)){fsList.Clear();subdirs.Clear();continue;}
+    Gap(p,e);break;
+   }
    var fs=fsList.ToArray();
    TrackExecutables(p,fs);GameFolder(p,n,fs);MatchRules(p,fs);LocalDiagnostics(p,fs);
    if((Under(p,Local)||Under(p,Roam)||Under(p,Join(Home,@"AppData\LocalLow")))&&
@@ -114,9 +117,7 @@ public partial class Scan {
    }
    if(ver.IsMatch(n))versions.Add(Path.GetDirectoryName(p));
    if(n=="node_modules"||n==".venv"||n=="__pycache__"||n=="vendor")continue;
-   if(Deep&&DownloadRoot(p)){
-    foreach(string f in fs)if(Regex.IsMatch(f,@"(?i)\.(exe|msi|zip|7z|rar|iso|msix|dmg|tar\.gz)$")&&Normal(f))try{var info=new FileInfo(f);if(info.Length>=1048576&&Allowed(f))downloads.Add(info);}catch{Errors++;}
-   }
+   if(Deep)IndexDownloads(p,fs);
    if((n=="tmp"||n=="temp"||n=="intermediate"||n==".tmp"||n=="scratch"||n=="_tmp"||n=="debug"||n=="renders")&&Regex.IsMatch(p,@"(?i)\\(codexwork|\.codex|workbuddy-workspace|ai-work|\.claude|\.cursor|codex)(\\|$)"))
      Add(p,"AI 中间文件","任务草稿 · "+Leaf(Path.GetDirectoryName(p)),"AI 工作区的临时输出超过 7 天，按文件名推测，需核对",7,true,f=>aiTemp.IsMatch(Leaf(f))||Regex.IsMatch(Leaf(f),@"(?i)^(draft|debug|preview|render|test|page|ocr)[-_.\d]+\.(pdf|html|py|png|jpg|txt|log)$"));
    if(Under(p,Local)||Under(p,Roam)){
@@ -133,17 +134,7 @@ public partial class Scan {
  }
  void Extras(){
   Status="核实重复安装包与历史程序记录";
-  foreach(var group in downloads.GroupBy(f=>f.Length).Where(g=>g.Count()>1)){
-   var known=new Dictionary<string,string>();
-   foreach(var f in group.OrderBy(x=>x.CreationTimeUtc).ThenBy(x=>x.FullName,CI)){
-    if(Cancel)return;
-    try{using(var h=System.Security.Cryptography.SHA256.Create())using(var stream=f.OpenRead()){
-      string key=Convert.ToBase64String(h.ComputeHash(stream));
-      if(known.ContainsKey(key)){if(!files.Contains(f.FullName)&&!files.Contains(known[key]))Add(f.FullName,"重复安装包",f.Name,"SHA-256 一致，保留较早副本 "+known[key],0,true);}
-      else known.Add(key,f.FullName);
-    }}catch{Errors++;}
-   }
-  }
+  if(Deep)ComparePackages();
   var gone=Set();
   try{
    using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store")){
@@ -157,7 +148,7 @@ public partial class Scan {
   foreach(var root in new[]{Local,Roam,Join(Home,@"AppData\LocalLow")}){
    foreach(var dir in Children(root,true)){
     string name=Norm(Leaf(dir));
-    if(!gone.Contains(name)||apps.Any(x=>x.Contains(name))||exe.Contains(name)||!Normal(dir))continue;
+    if(!gone.Contains(name)||LiveEvidence(name)||SeenApp(name)||apps.Any(x=>x.Contains(name))||exe.Contains(name)||!Normal(dir))continue;
     foreach(string sub in new[]{"Cache","Logs","GPUCache","Code Cache","Crashpad","Temp","CacheStorage"})
      Add(Join(dir,sub),"软件残留",Leaf(dir)+" · "+sub,"同名程序的历史路径已失效，未匹配到安装项。仅列出超过 30 天的缓存或日志",30,true);
     Note("软件残留",Leaf(dir),dir,"历史程序路径失效，可能已迁移或卸载。目录本身只作线索，不会整目录删除");
@@ -218,15 +209,17 @@ public partial class Scan {
  }
  public void Run(){
   Regex.CacheSize=Math.Max(Regex.CacheSize,96);
-  Clock.Start();
+  Clock.Start();ReadStatus();ProcessEvidence();
   // Claim TEMP paths before other rules can split them across results.
   UserTempArea();if(Cancel)return;
   Catalog();ReadProfile();Past();SystemAreas();TryEngine("Winapp2",ReadRules);
   foreach(var d in DriveInfo.GetDrives())if(d.DriveType==DriveType.Fixed&&d.IsReady)roots.Add(d.RootDirectory.FullName);
   if(Deep){foreach(var p in roots)Walk(p);}else SmartWalk();if(Cancel)return;
   InspectWorkBuddy(Home);InspectProfile();
-  foreach(string n in new[]{"D3DSCache",@"NVIDIA\DXCache",@"NVIDIA\GLCache",@"AMD\DxCache",@"AMD\GLCache",@"pip\Cache",@"npm-cache\_cacache",@"uv\cache"})
-   Add(Join(Local,n),"应用缓存",n,"7 天未更新，清理后可能需要重新编译或下载",7,false);
+  foreach(string n in new[]{"D3DSCache",@"NVIDIA\DXCache",@"NVIDIA\GLCache",@"AMD\DxCache",@"AMD\GLCache"})
+   Add(Join(Local,n),"应用缓存",n,"显卡缓存，只读统计，保留以减少重新编译",-1,false);
+  foreach(string n in new[]{@"pip\Cache",@"npm-cache\_cacache",@"uv\cache"})
+   Add(Join(Local,n),"应用缓存",n,"开发依赖缓存，至少 7 天未修改，只读统计",7,false);
   foreach(var dir in new[]{".codex",".claude",".cursor"})foreach(var sub in new[]{"log","logs","tmp","cache"})
    Add(Join(Join(Home,dir),sub),"AI 中间文件",dir+" · "+sub,"30 天前的日志或临时文件，不含会话和项目数据目录",30,true,f=>Regex.IsMatch(f,@"(?i)\.(log|tmp|dmp|trace)$"));
   foreach(var p in versions.Distinct(CI)){
@@ -236,6 +229,6 @@ public partial class Scan {
   }
   if(!Cancel)DiscoverGameData();if(!Cancel)Games();if(!Cancel)Remnants();
   if(!Cancel)ExternalResults();
-  if(!Cancel){Extras();GroupGameData();Item.Apply(this);Clock.Stop();Summary();}
+  if(!Cancel){Extras();GroupGameData();Item.Apply(this);CollectBlocks();Overview();Clock.Stop();Summary();}
  }
 }

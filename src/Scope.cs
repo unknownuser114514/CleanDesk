@@ -101,5 +101,5 @@ public partial class Scan{
   }
   return false;
  }
- public string ScopeText{get{return Deep?"深度模式遍历已就绪的固定磁盘，并检查桌面与下载目录顶层的重复安装包。":"快速模式只遍历应用数据、系统临时位置、规则目录和游戏残留。跳过普通下载、图库、影音和个人项目正文。自动定位 Steam 库、用户存档和标准软件位置。";}}
+ public string ScopeText{get{return Deep?"深度模式遍历已就绪的固定磁盘，并核对桌面顶层和下载目录内的重复安装包及归档。":"快速模式只遍历应用数据、系统临时位置、规则目录和游戏残留。跳过普通下载、图库、影音和个人项目正文。自动定位 Steam 库、用户存档和标准软件位置。";}}
 }

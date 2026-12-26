@@ -1,4 +1,12 @@
-﻿# 1.7.1-beta.2
+﻿# 1.8.2-beta.1
+
+- Review independent and shared caches with age, format, process and file identity checks. Mixed-age groups remain protected.
+- Extend duplicate detection below Downloads and revalidate the retained copy at deletion. Recommend only recognized duplicate installers.
+- Add report navigation, shader age bands, Delivery Optimization status, launcher patch comparisons, application hints and read error categories.
+- Keep local customization separate from the public defaults. Ignore the legacy private profile.
+- Build audited source and portable archives with individual SHA-256 files.
+
+# 1.7.1-beta.2
 
 - Removed the idle subtitles and their spacing from the quick and deep scan views. The progress message remains visible during scans.
 - Added tests for both headings and switching modes. Scan and deletion rules are unchanged.

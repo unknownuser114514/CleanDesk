@@ -2,6 +2,7 @@
 param([string]$OutputDir = (Join-Path $PSScriptRoot 'dist'), [switch]$Test)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+& (Join-Path $root 'scripts\Check-Public.ps1')
 $fx = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
 $csc = Join-Path $fx 'csc.exe'
 if (!(Test-Path -LiteralPath $csc)) {throw 'Windows x64 with .NET Framework 4.8 is required.'}
@@ -15,8 +16,8 @@ $app = Join-Path $stage 'CleanDesk.exe'
 $flags = @('/nologo','/codepage:65001','/optimize+','/platform:x64','/target:winexe')
 Push-Location -LiteralPath $root
 try {
-    $refs = @("/r:$fx\WPF\WindowsBase.dll","/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll","/r:$fx\System.Xaml.dll",'/r:System.IO.Compression.dll')
-    $sources = @('App','Advice','LocalProfile','GameData','TempArea','Coverage','Engines','Folders','Hub','Past','Removal','Rules','Scan','Scope','Source','Version') | ForEach-Object { "src\$_.cs" }
+    $refs = @("/r:$fx\WPF\WindowsBase.dll","/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll","/r:$fx\System.Xaml.dll",'/r:System.IO.Compression.dll','/r:System.Management.dll')
+    $sources = @('App','Advice','LocalProfile','GameData','TempArea','Coverage','Engines','Folders','Hub','Past','Removal','Rules','Scan','Scope','Source','Version','CachePolicy','StorageReport','Packages','BlockCache') | ForEach-Object { "src\$_.cs" }
     $resources = @('/win32icon:assets\Qingyu.ico','/resource:assets\Main.xaml,Main.xaml','/resource:assets\Qingyu.png,Qingyu.png')
     & $csc @flags @refs @resources "/out:$app" @sources
     if ($LASTEXITCODE -or !(Test-Path -LiteralPath $app)) {throw 'Application compilation failed'}
@@ -38,10 +39,22 @@ try {
     foreach($file in @($app,(Join-Path $stage 'Winapp2.ini'))){
         if(!(Test-Path -LiteralPath $file)){throw 'Runtime file unavailable, stop packaging.'}
     }
-    $zip = Join-Path $out 'CleanDesk-1.7.1-beta.2-win-x64.zip'
+    $zip = Join-Path $out 'CleanDesk-1.8.2-beta.1-win-x64.zip'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip,[IO.Compression.CompressionLevel]::Optimal,$true)
     $line = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($zip)
     [IO.File]::WriteAllText("$zip.sha256",$line+[Environment]::NewLine,[Text.Encoding]::ASCII)
     Write-Output $line
+    $source = Join-Path $out 'CleanDesk-1.8.2-beta.1-source.zip'
+    $archive = [IO.Compression.ZipFile]::Open($source,[IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach($rel in Get-Content -LiteralPath (Join-Path $root 'scripts\PublicFiles.txt')){
+            $path = Join-Path $root $rel
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$path,"CleanDesk/$rel",[IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $archive.Dispose() }
+    $line = (Get-FileHash -LiteralPath $source).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($source)
+    [IO.File]::WriteAllText("$source.sha256",$line+[Environment]::NewLine,[Text.Encoding]::ASCII)
+    Write-Output $line
+    & (Join-Path $root 'scripts\Check-Public.ps1') -IncludePackage -PackageDir $out
 } finally { Pop-Location }

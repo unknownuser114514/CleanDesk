@@ -29,7 +29,7 @@ class Verification {
    var app=new Application();
    var desk=new Desk();
    var w=(Window)typeof(Desk).GetField("w",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(desk);
-   Check(w!=null&&w.Icon!=null&&w.Title.Contains("1.7.1"),"compiled UI and icon");
+   Check(w!=null&&w.Icon!=null&&w.Title.Contains("1.8.2 Beta 1")&&w.Title.Contains("公开版"),"compiled UI and icon");
    Check(!((Button)w.FindName("Clean")).IsEnabled&&((Button)w.FindName("Clean")).Content.ToString().Contains("永久删除"),"initial state");
    Check(w.FindName("Geek")==null&&w.FindName("Space")==null,"no external shortcuts");
    Check(((RadioButton)w.FindName("Quick")).IsChecked==true,"default quick scan");
@@ -146,7 +146,205 @@ class Verification {
    Directory.Delete(docs,false);Directory.Delete(Path.GetDirectoryName(docs),false);Directory.Delete(Path.Combine(root,"Game"),false);
    Directory.Delete(stable,false);
    Directory.Delete(root,false);Directory.Delete(fixtureBase,false);
+   FeatureTests.Run(Check);
    Console.WriteLine(count+" tests passed.");return 0;
   }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+ }
+}
+public partial class Scan {
+ internal static void TestDownload(string dir,bool on){if(on)extraDownloads.Add(dir);else extraDownloads.Remove(dir);}
+ internal void MockRunning(string name){running.Add(Norm(name));}
+}
+class FeatureTests {
+ static string Unique(string parent){
+  string p=Path.Combine(parent,"QyTest"+Guid.NewGuid().ToString("N"));
+  if(!Scan.Allowed(parent)||Directory.Exists(p))throw new IOException("Fixture parent");
+  Directory.CreateDirectory(p);if(!Scan.Allowed(p))throw new IOException("Fixture directory");return p;
+ }
+ static string Write(string p,byte[] data){
+  using(var h=new FileStream(p,FileMode.CreateNew,FileAccess.Write))h.Write(data,0,data.Length);
+  File.SetLastWriteTimeUtc(p,DateTime.UtcNow.AddDays(-120));return p;
+ }
+ static void Remove(string p){
+  if(!Scan.Allowed(p))throw new IOException("Changed fixture");
+  File.Delete(p);
+ }
+ public static void Run(Action<bool,string> check){
+  string originalLocal=Scan.Local;
+  string baseDir=Unique(Scan.Home);
+  var originalBase=Scan.Base;
+  Scan.Base=baseDir+Path.DirectorySeparatorChar;
+  try{
+   var legacy=Write(Path.Combine(baseDir,"CleanDesk.local.txt"),Encoding.UTF8.GetBytes("cacheDays|0"));
+   var defaults=new Scan();defaults.ReadProfile();
+   check(!Scan.HasSettings&&defaults.CacheDays==90&&defaults.DownloadDepth==3&&defaults.ShaderLimit==20,"public defaults ignore sibling private settings");
+   var settingsFile=Write(Path.Combine(baseDir,"CleanDesk.settings.txt"),Encoding.UTF8.GetBytes("cacheDays|120\ndownloadDepth|2\nshaderGiB|32"));
+   var configured=new Scan();configured.ReadProfile();
+   check(configured.CacheDays==120&&configured.DownloadDepth==2&&configured.ShaderLimit==32,"explicit public settings");
+   Scan.Base=originalBase;
+   Remove(settingsFile);Remove(legacy);
+  }finally{Scan.Base=originalBase;}
+  Scan.Local=baseDir;
+  string cache=Path.Combine(baseDir,@"Cache\Cache_Data"),idx=Path.Combine(cache,"index-dir");
+  Directory.CreateDirectory(idx);
+  byte[] header=new byte[100];BitConverter.GetBytes(0xfcfb6d1ba7725c30UL).CopyTo(header,0);
+  string marker=Write(Path.Combine(idx,"the-real-index"),new byte[64]);
+  string index=Write(Path.Combine(cache,"index"),new byte[24]);
+  string one=Write(Path.Combine(cache,"1234567890abcdef_0"),header);
+  string recent=Write(Path.Combine(cache,"2234567890abcdef_0"),header);
+  File.SetLastWriteTimeUtc(recent,DateTime.UtcNow.AddDays(-15));
+  string pair=Write(Path.Combine(cache,"3234567890abcdef_0"),header);
+  string second=Write(Path.Combine(cache,"3234567890abcdef_1"),header);
+  string bad=Write(Path.Combine(cache,"4234567890abcdef_0"),new byte[80]);
+  string secret=Write(Path.Combine(cache,"report.docx"),header);
+  Directory.SetLastWriteTimeUtc(cache,DateTime.UtcNow.AddDays(-10));
+  Func<Scan> build=()=>{
+   Scan s=new Scan();s.ProcessEvidence();s.Add(cache,"应用缓存","Test","Test",-1,false);Item.Apply(s);return s;
+  };
+  var scan=build();
+  var now=DateTime.UtcNow;
+  check(new[]{0,29,30,59,60,89,90,179,180}.Select(n=>Scan.ShaderBin(now,now.AddDays(-n))).SequenceEqual(new[]{0,0,1,1,2,2,3,3,4}),"shader age bands exact edges");
+  check(Scan.ShaderBin(now,now.AddDays(1))==5&&Scan.ShaderBin(now,DateTime.MinValue)==5,"unknown shader timestamps are separate");
+  check(Scan.Retention(259200).Contains("3 天")&&Scan.Retention(null).Contains("未检测")&&Scan.Retention(0).Contains("未推算"),"delivery policy distinct from missing policy");
+  check(Scan.PatchLabel(3,6,6).Contains("最高批次")&&Scan.PatchLabel(3,5,6).Contains("另有更高")&&Scan.PatchLabel(3,2,6).Contains("回退")&&Scan.PatchLabel(0,5,6).Contains("未核实"),"patch baseline and newest batch");
+  var gapScan=new Scan();int calls=0;
+  var retried=gapScan.EnumerateOnceMore(cache,()=>{if(++calls==1)throw new IOException("busy",unchecked((int)0x80070020));return new[]{1};});
+  check(calls==2&&retried.Length==1&&gapScan.Gaps.Count==0&&gapScan.GapSummary().Contains("重试成功 1"),"retry temporary sharing error");
+  calls=0;gapScan.EnumerateOnceMore<int>(cache,()=>{calls++;throw new UnauthorizedAccessException();});
+  check(calls==1&&gapScan.Denied==1&&gapScan.GapSummary().Contains("访问被拒绝"),"permission denial never retried");
+  check(scan.ProcessMatch(cache)==null&&new Scan().InUse(cache),"unknown process state protects cache");
+  var files=scan.Rows.SelectMany(g=>g.Files).ToArray();
+  var target=files.Single(f=>f.Location==one);
+  check(target.Grade==2&&target.CanPick&&target.Cold!=null,"old single web cache entry requires manual review");
+  check(files.All(f=>!f.Pick)&&files.Count(f=>!f.Info)==1,"new file, paired stream, invalid header, document and indexes protected");
+  check(!CacheProof.Shape(Path.Combine(baseDir,@"Service Worker\Cache\Cache_Data")),"offline store excluded");
+  check(CacheProof.Shape(Path.Combine(baseDir,@"Code Cache\js")),"code cache shape");
+  var disabled=new Scan();disabled.ProcessEvidence();disabled.ReadLimit("cacheDays","0");
+  disabled.Add(cache,"应用缓存","test","t",-1,false);Item.Apply(disabled);
+  check(disabled.Rows.All(g=>g.Info),"cache setting off");
+  scan.MockRunning(Path.GetFileName(baseDir));
+  check(scan.InUse(cache)&&scan.LiveEvidence(Path.GetFileName(baseDir).ToLowerInvariant()),"running app prevents abandoned classification");
+  check(scan.ProcessMatch(cache).EndsWith(".exe"),"cache lists matched process");
+  File.SetLastWriteTimeUtc(marker,DateTime.UtcNow);
+  check(!Removal.DeleteVerified(target)&&File.Exists(one),"index change blocks deletion");
+  check(build().Rows.All(g=>g.Info),"active index blocks cache candidates");
+  File.SetLastWriteTimeUtc(marker,DateTime.UtcNow.AddDays(-100));
+  var changedHeader=build().Rows.SelectMany(g=>g.Files).Single(f=>f.Location==one);
+  using(var file=File.OpenWrite(one))file.WriteByte(0);
+  File.SetLastWriteTimeUtc(one,changedHeader.Stamp);
+  check(!Removal.DeleteVerified(changedHeader)&&File.Exists(one),"cache header replaced between scan and confirmation");
+  using(var file=File.OpenWrite(one))file.WriteByte(header[0]);
+  File.SetLastWriteTimeUtc(one,changedHeader.Stamp);
+  using(var file=File.Open(one,FileMode.Open,FileAccess.Read,FileShare.None))
+    check(build().Rows.All(g=>g.Info),"locked cache stays protected");
+  var ok=build().Rows.SelectMany(g=>g.Files).Single(f=>f.Location==one);
+  check(Removal.DeleteVerified(ok)&&File.Exists(marker)&&File.Exists(index)&&!File.Exists(one),"delete synthetic entry only");
+  foreach(var a in new[]{marker,index,recent,pair,second,bad,secret})Remove(a);
+  foreach(var a in new[]{idx,cache,Path.GetDirectoryName(cache),baseDir})Directory.Delete(a,false);
+
+  string parent=Unique(Scan.Home);
+  Scan.Local=parent;
+  string block=Path.Combine(parent,@"Cache\Cache_Data");
+  Directory.CreateDirectory(block);
+  var bIndex=new byte[262144];BitConverter.GetBytes(0x00030000C103CAC3UL).CopyTo(bIndex,0);
+  var bData=new byte[8192];BitConverter.GetBytes(0x00020000C104CAC3UL).CopyTo(bData,0);
+  Write(Path.Combine(block,"index"),bIndex);
+  for(int j=0;j<=3;j++)Write(Path.Combine(block,"data_"+j),bData);
+  string external=Write(Path.Combine(block,"f_000001"),new byte[135]);
+  DateTime oldStamp=DateTime.UtcNow.AddDays(-95);
+  Directory.SetLastWriteTimeUtc(block,oldStamp);
+  Func<Scan> blockScan=()=>{
+   Scan s=new Scan();s.ProcessEvidence();s.Add(block,"应用缓存","web","unit",7,false);
+   Item.Apply(s);s.CollectBlocks();return s;
+  };
+  var testBlock=blockScan();var unit=testBlock.Rows.Single();
+  testBlock.CacheBreakdown();
+  check(testBlock.EngineLines.Any(l=>l.Contains("可核对 · 整组网页缓存"))&&!testBlock.EngineLines.Any(l=>l.Contains("保护 · ")),"report counts accepted cache exactly once");
+  check(unit.Block!=null&&unit.Grade==2&&!unit.Pick&&unit.Count==6&&unit.Files.All(f=>!f.Info&&!f.Pick),"idle block cache is optional, one complete group");
+  check(!Removal.DeleteVerified(unit.Files.First()),"no individual deletion from shared group");
+  unit.Set(true);
+  unit.Files.First().Pick=false;
+  check(!Removal.DeleteBlock(unit.Block,testBlock)&&Directory.GetFiles(block).Length==6,"reject partial selection");
+  unit.Set(true);
+  using(var held=File.OpenRead(external)){
+   check(!Removal.DeleteBlock(unit.Block,testBlock)&&Directory.GetFiles(block).Length==6,"locked member protects entire cache");
+  }
+  var added=Write(Path.Combine(block,"notes.txt"),new byte[100]);
+  Directory.SetLastWriteTimeUtc(block,oldStamp);
+  check(!Removal.DeleteBlock(unit.Block,testBlock)&&File.Exists(added)&&Directory.GetFiles(block).Length==7,"unexpected file blocks entire set");
+  check(blockScan().Rows.All(g=>g.Info),"unknown directory entries keep cache read-only");
+  Remove(added);Directory.SetLastWriteTimeUtc(block,oldStamp);
+  File.SetLastWriteTimeUtc(external,DateTime.UtcNow.AddDays(-10));
+  var mixed=blockScan();mixed.CacheBreakdown();
+  check(mixed.Rows.All(g=>g.Info),"mixed-age cache protected");
+  check(mixed.EngineLines.Any(l=>l.Contains("最早复查")&&l.Contains(File.GetLastWriteTimeUtc(external).AddDays(90).AddMinutes(1).ToLocalTime().ToString("yyyy-MM-dd HH:mm"))),"mixed group review based on newest member");
+  check(Scan.NativeHint(Path.Combine(parent,@"Microsoft\Edge\User Data\Default\Cache\Cache_Data")).Contains("Ctrl+")&&!Scan.NativeHint(block).Contains("Ctrl+"),"browser instructions scoped to known profiles");
+  check(!Removal.DeleteBlock(unit.Block,testBlock)&&Directory.GetFiles(block).Length==6,"new write stops removal");
+  File.SetLastWriteTimeUtc(external,DateTime.UtcNow.AddDays(-95));
+  string malformed=Path.Combine(block,"data_1");
+  using(var h=File.OpenWrite(malformed))h.WriteByte(0);
+  File.SetLastWriteTimeUtc(malformed,oldStamp);
+  check(blockScan().Rows.All(g=>g.Info),"bad block header protects entire set");
+  using(var h=File.OpenWrite(malformed))h.WriteByte(bData[0]);
+  File.SetLastWriteTimeUtc(malformed,oldStamp);
+  testBlock=blockScan();unit=testBlock.Rows.Single();unit.Set(true);
+  testBlock.MockRunning(Path.GetFileName(parent));
+  check(!Removal.DeleteBlock(unit.Block,testBlock),"app launch protects entire group");
+  testBlock=blockScan();unit=testBlock.Rows.Single();unit.Set(true);
+  check(Removal.DeleteBlock(unit.Block,testBlock)&&Directory.Exists(block)&&!Directory.EnumerateFileSystemEntries(block).Any(),"intact reviewed cache removed without deleting folder");
+  check(!Removal.DeleteBlock(unit.Block,testBlock),"shared cache selection cannot be replayed");
+  foreach(var a in new[]{block,Path.GetDirectoryName(block),parent})Directory.Delete(a,false);
+  Scan.Local=originalLocal;
+  var settings=new Scan();
+  settings.ReadLimit("cacheDays","-1");settings.ReadLimit("downloadDepth","200");settings.ReadLimit("shaderGiB","0");
+  check(settings.CacheDays==0&&settings.DownloadDepth==3&&settings.ShaderLimit==20,"invalid options cannot expand scope");
+  settings.ReadLimit("cacheDays","120");settings.ReadLimit("downloadDepth","2");settings.ReadLimit("shaderGiB","10");
+  check(settings.CacheDays==120&&settings.DownloadDepth==2&&settings.ShaderLimit==10,"private profile settings");
+  string dir=Unique(Scan.Home);
+  string sub=Path.Combine(dir,@"part\second");Directory.CreateDirectory(sub);
+  byte[] data=new byte[1048576];data[50000]=1;BitConverter.GetBytes(0xe11ab1a1e011cfd0UL).CopyTo(data,0);
+  data[26]=3;data[28]=254;data[29]=255;data[30]=9;data[512+66]=5;
+  string document=Write(Path.Combine(dir,"document.msi"),data);
+  check(Scan.DuplicateKind(document,"copy.msi")=="重复程序","compound document renamed MSI not recommended");
+  Remove(document);
+  new Guid("000c1084-0000-0000-c000-000000000046").ToByteArray().CopyTo(data,512+80);
+  string x=Write(Path.Combine(dir,"app.msi"),data);
+  string y=Write(Path.Combine(sub,"copy.msi"),data);
+  data[50000]=2;
+  string z=Write(Path.Combine(sub,"different.msi"),data);
+  Scan.TestDownload(dir,true);
+  check(Scan.PackageArea(sub,2)&&!Scan.PackageArea(sub,1)&&!Scan.PackageArea(dir+"-other",3),"nested download depth and sibling boundary");
+  check(!Scan.PackageArea(Path.Combine(dir,"backups"),3),"backup folder excluded");
+  Func<Scan> pairScan=()=>{
+   var s=new Scan{Deep=true};s.IndexDownloads(dir,new[]{x});s.IndexDownloads(sub,new[]{y,z});s.ComparePackages();Item.Apply(s);return s;
+  };
+  var quick=new Scan();quick.IndexDownloads(dir,new[]{x});quick.IndexDownloads(sub,new[]{y,z});quick.ComparePackages();
+  check(quick.Rows.Count==0,"quick scan skips downloads");
+  string backup=Write(Path.Combine(dir,"Backup.zip"),new byte[32]);
+  check(!Scan.PackagePath(backup,3),"named backups excluded");Remove(backup);
+  var dup=pairScan().Rows.SelectMany(g=>g.Files).Single();
+  check(dup.CanPick&&!dup.Pick&&dup.Kind=="重复安装包"&&dup.Grade==0&&dup.Location!=z&&dup.Other!=z&&dup.Other!=dup.Location,"full hash rejects middle changes");
+  check(Item.Format(1048576)=="1 MiB"&&Item.Format(1073741824)=="1 GiB","binary capacity labels");
+  check(!Scan.InstallerLabel("Uninstaller Setup")&&!Scan.InstallerLabel("Portable Setup")&&Scan.InstallerLabel("Setup Installer"),"uninstaller and portable metadata override installer keywords");
+  check(Scan.DuplicateKind(x,"same.zip")=="重复程序","extension mismatch does not qualify for recommendation");
+  check(Scan.DuplicateKind("setup.exe","setup-copy.exe")=="重复程序","filename alone cannot promote executable");
+  check(Scan.DuplicateKind("test.zip","test-copy.zip")=="重复归档","archive not treated as installer");
+  var refuse=dup.Other;var keepStamp=File.GetLastWriteTimeUtc(refuse);
+  using(var file=File.OpenWrite(refuse)){file.Position=50000;file.WriteByte(5);}
+  File.SetLastWriteTimeUtc(refuse,keepStamp);
+  check(!Removal.DeleteVerified(dup)&&File.Exists(dup.Location),"changed survivor blocks delete even when size and timestamp match");
+  using(var file=File.OpenWrite(refuse)){file.Position=50000;file.WriteByte(1);}
+  File.SetLastWriteTimeUtc(refuse,keepStamp);
+  dup=pairScan().Rows.SelectMany(g=>g.Files).Single();
+  string renamed=Path.Combine(dir,"keep-original.msi");
+  File.Move(dup.Other,renamed);
+  check(!Removal.DeleteVerified(dup)&&File.Exists(dup.Location),"missing survivor keeps duplicate");
+  data[50000]=1;Write(dup.Other,data);File.SetLastWriteTimeUtc(dup.Other,keepStamp);
+  check(!Removal.DeleteVerified(dup)&&File.Exists(dup.Location),"different survivor identity even with identical bytes");
+  Remove(dup.Other);File.Move(renamed,dup.Other);
+  dup=pairScan().Rows.SelectMany(g=>g.Files).Single();
+  check(Removal.DeleteVerified(dup)&&!File.Exists(dup.Location)&&File.Exists(dup.Other)&&File.Exists(z),"verified duplicate removal preserves other files");
+  Remove(dup.Other);Remove(z);Scan.TestDownload(dir,false);
+  foreach(var a in new[]{sub,Path.GetDirectoryName(sub),dir})Directory.Delete(a,false);
  }
 }

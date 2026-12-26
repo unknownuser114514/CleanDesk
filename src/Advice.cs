@@ -51,10 +51,12 @@ public partial class Item {
  public static void Apply(Scan scan){
   var revised=new List<Item>();var now=DateTime.UtcNow;
   foreach(Item g in scan.Rows){
+   if(scan.Cancel)return;
    if(g.TempGroup){g.GroupTemp();revised.Add(g);continue;}
    if(g.Info){g.Label=Infer(g,g);g.Classify(g,3,g.Kind=="注册表"?"可能保存游戏设置、进度或授权信息":"安装状态线索，供手动检查","无法确认是否共享或仍被使用，禁止勾选。");revised.Add(g);continue;}
    string owner=Owner(g.Location);
    foreach(var f in g.Files){
+    if(scan.Cancel)return;
     f.Label=Infer(g,f);
     int days=(int)(now-f.Stamp).TotalDays;
     if(g.Kind=="空临时目录"){
@@ -68,6 +70,14 @@ public partial class Item {
      f.Classify(g,3,"可能涉及登录状态、应用恢复、网络或同步数据","可能影响身份验证、同步或未保存的工作。已排除。","文件位于需要保留的应用数据目录。");continue;
     }
     if(f.Info){f.Classify(g,3,"系统或只读属性文件","清理器不修改文件属性，自动保护。");continue;}
+    if(g.Kind=="应用缓存"||g.Kind=="扩展缓存"){
+     var proof=scan.ColdEntry(f);
+     if(proof!=null){
+      f.Cold=proof;f.Kind=proof.Kind;
+      f.Classify(g,2,proof.Kind+"，可重新下载或编译","关闭对应软件后再操作。离线访问可能受影响，首次加载可能变慢。",scan.CacheDays+" 天未修改，缓存索引近期未变。使用时间无法确定，须单独勾选。");
+      continue;
+     }
+    }
     if(g.Kind=="系统管理"){f.Classify(g,3,g.Name.Contains("缩略")?"加快图标和预览图显示":g.Name.Contains("Download")||g.Name.Contains("DeliveryOptimization")?"系统下载、分发和安装更新的工作文件":g.Name.Contains("网络缓存")?"缓存应用和网页资源":"系统服务的诊断、转储或日志文件","部分文件可能正在使用或依赖系统维护流程，请用 Windows 存储设置核查。");continue;}
     if(g.Kind=="游戏组件"||g.Kind=="更新补丁"||g.Kind=="残留线索"){
      f.Classify(g,3,g.Kind=="更新补丁"?"保存启动器更新包及其解压组件":g.Kind=="游戏组件"?"游戏启动、更新或运行依赖":"可能含账户、偏好、词库或应用数据","缺少足够证据，保留。请先核实软件是否仍使用这些文件。");continue;
@@ -118,7 +128,8 @@ public partial class Item {
       if(Regex.IsMatch(f.Location,@"(?i)\.(log|trace|dmp)$"))f.Classify(g,days>=90?0:1,"记录 AI 工具运行、报错或崩溃现场","会失去排障依据。排查问题时保留。",days>=90?"至少 90 天未修改的诊断记录。":"至少 30 天未修改，仍可能用于排查问题。");
       else f.Classify(g,2,"可能是任务预览、识别文本或处理草稿","可能是唯一副本。先打开文件核实，保留原件和可复用素材。");break;
      case "下载残片":f.Classify(g,1,"保存尚未完成的下载进度","将无法从当前进度续传。确认放弃下载后再清理。");break;
-     case "重复安装包":f.Other=g.Reason.Substring(g.Reason.IndexOf("副本 ")+3);f.Classify(g,1,"用于安装软件、解压或离线重装的副本","另一份内容相同，但快捷方式或脚本可能依赖这个路径。");break;
+     case "重复安装包":f.Classify(g,0,"保留一份相同内容的安装包","仅删除列出的副本。删除前重新核对两份文件的身份和完整内容。");break;
+     case "重复程序":case "重复归档":f.Classify(g,2,"内容相同的程序或归档，未确认为安装包","可能由快捷方式、脚本或其他项目引用。请核对两个位置。");break;
      case "转储文件":
      case "临时文件":
       string ext=Path.GetExtension(f.Name).ToLowerInvariant();
@@ -135,12 +146,17 @@ public partial class Item {
      default:f.Classify(g,3,"用途暂无法核实","没有可靠依据，保留。");break;
     }
    }
-   foreach(var file in g.Files)if(!file.Info&&!Removal.Capture(file))
-    file.Classify(g,3,file.Use,"文件状态、类型或位置不满足安全删除条件，仅供查看。",file.Reason);
-   foreach(var parts in g.Files.GroupBy(f=>new{f.Grade,f.Use,f.Reason,f.Impact,f.Origin,f.Label})){
+   foreach(var file in g.Files){
+    if(scan.Cancel)return;
+    if(!file.Info&&!Removal.Capture(file)){
+     if(file.Cold!=null){file.Kind=g.Kind;file.Cold=null;}
+     file.Classify(g,3,file.Use,"文件状态、类型或位置不满足安全删除条件，仅供查看。","未通过身份、占用或格式复核。");
+    }
+   }
+   foreach(var parts in g.Files.GroupBy(f=>new{Dir=f.Cold==null?null:f.Cold.Dir,f.Kind,f.Grade,f.Use,f.Reason,f.Impact,f.Origin,f.Label})){
     var sample=parts.First();var name=g.Name;
     if(g.Kind=="应用缓存"||g.Kind=="旧日志"&&g.Name!="崩溃转储")name=owner+" · "+Path.GetFileName(g.Location);
-    var row=new Item{Label=sample.Label,Origin=sample.Origin??"清屿",Kind=g.Kind,Location=g.Location,Name=name,Files=parts.ToList(),Bytes=parts.Sum(f=>f.Bytes)};
+    var row=new Item{Label=sample.Label,Origin=sample.Origin??"清屿",Kind=sample.Kind,Location=sample.Cold!=null?sample.Cold.Dir:g.Location,Name=sample.Cold!=null?sample.Label+" · "+sample.Kind:name,Files=parts.ToList(),Bytes=parts.Sum(f=>f.Bytes)};
     row.Classify(sample,sample.Grade,sample.Use,sample.Impact);revised.Add(row);
    }
   }

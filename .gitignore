@@ -26,6 +26,7 @@
 AdminPinned.cs
 
 CleanDesk.local.txt
+CleanDesk.settings.txt
 *.db
 *.sqlite*
 *.pem

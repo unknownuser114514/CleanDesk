@@ -8,6 +8,12 @@ Use a trusted, non-shared installation directory. The UI and icon are embedded. 
 
 Deletion is irreversible. The scanner rejects protected or unverified targets. Final checks compare file identity, timestamps, size, resolved path and link count through an exclusive file handle. Directories are never recursively deleted. Only explicitly listed empty TEMP children are eligible. These checks cannot tell whether a file is personally valuable. There is no unattended deletion endpoint.
 
+## Reviewing candidates
+
+The public build accepts an optional CleanDesk.settings.txt file. Check its origin and contents before running. A custom download folder changes the scope of duplicate detection. Keep settings out of archives, version control and public reports.
+
+The retained duplicate must still be present and both files must match their recorded content. Identical files can serve different purposes. Application names and cache timestamps are clues only. Close applications before reviewing cache groups. The program checks the whole shared group and opens all members before requesting deletion. Multiple file deletions are not a filesystem transaction. Interruption can leave a partial cache and offline resources may be lost.
+
 ## Reporting
 
 Use GitHub private vulnerability reporting when available. If it is unavailable, ask for a private contact without disclosing the issue publicly. Include a minimal reproduction with synthetic files only.
